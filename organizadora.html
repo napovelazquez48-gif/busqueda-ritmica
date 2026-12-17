@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organizadoras · Búsqueda del tesoro</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { --ink:#2b1d3a; --muted:#6e6180; --line:#e8dcf5; --brand:#7b2cbf; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-rounded, "SF Pro Rounded", Nunito, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fbf6ff; line-height:1.4; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { margin:0 0 4px; } h2 { margin: 0 0 8px; }
+  .card { background:#fff; border-radius:18px; padding:18px; margin-bottom:18px; box-shadow:0 2px 0 var(--line); }
+  .muted { color: var(--muted); }
+  label { font-weight:800; display:block; margin: 10px 0 4px; }
+  input[type=text], input[type=number] { font:inherit; padding:10px 12px; border-radius:12px; border:2px solid var(--line); width:100%; max-width:560px; }
+  input[type=number] { width: 120px; }
+  button, .btn { font:inherit; font-weight:800; background:var(--brand); color:#fff; border:0; border-radius:14px; padding:12px 18px; cursor:pointer; text-decoration:none; display:inline-block; margin: 8px 8px 0 0; }
+  .btn.ghost { background:#fff; color:var(--brand); box-shadow: inset 0 0 0 2px var(--line); }
+  ol.pasos { padding-left: 20px; } ol.pasos li { margin-bottom: 6px; }
+  table { border-collapse: collapse; width:100%; font-size: .9rem; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align: top; }
+  th.c { color:#fff; }
+
+  /* Cartas de animales */
+  .cartas { display:grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .carta { border-radius: 18px; padding: 18px 10px; text-align:center; background: var(--c); color: var(--k); border: 3px dashed rgba(0,0,0,.25); break-inside: avoid; }
+  .carta .em { font-size: 5.5rem; line-height: 1.1; }
+  .carta b { display:block; font-size: 1.6rem; letter-spacing: .04em; text-transform: uppercase; }
+  .carta small { display:block; margin-top: 6px; opacity:.9; font-weight:800; }
+
+  /* Tarjetas QR */
+  .grupo-qr { margin-bottom: 20px; }
+  .qrs { display:grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .qr { border:3px solid var(--c); border-radius:16px; overflow:hidden; text-align:center; background:#fff; break-inside: avoid; }
+  .qr .banda { background: var(--c); color: var(--k); font-weight:900; padding: 6px; font-size: 1.05rem; }
+  .qr .code { padding: 10px 14px 0; } .qr svg { width: 100%; height: auto; display:block; }
+  .qr .txt { font: 800 1.1rem ui-monospace, Menlo, Consolas, monospace; padding: 4px 0; letter-spacing: .06em; }
+  .qr .donde { font-size: .72rem; color:#8a8197; padding: 0 6px 8px; }
+
+  @media (max-width: 640px) { .qrs { grid-template-columns: repeat(2, 1fr); } }
+
+  /* Impresión: sólo la sección elegida */
+  @media print {
+    body { background:#fff; }
+    main { padding: 0; max-width: none; }
+    .no-print, .card.no-print { display:none !important; }
+    body.imprimir-cartas #sec-qr, body.imprimir-cartas #sec-ruta { display:none !important; }
+    body.imprimir-qr #sec-cartas, body.imprimir-qr #sec-ruta { display:none !important; }
+    .card { box-shadow:none; padding:0; margin:0; }
+    .cartas { grid-template-columns: repeat(2, 1fr); }
+    .carta { padding: 14px 8px; }
+    .carta .em { font-size: 4.6rem; }
+    .qrs { grid-template-columns: repeat(3, 1fr); }
+    .grupo-qr { break-after: page; }
+    .grupo-qr:last-child { break-after: auto; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="no-print">
+    <h1>Organizadoras 🎀</h1>
+    <p class="muted">Acá se imprimen las cartas del juego mezclador y los QR de cada equipo. Los equipos juegan desde <a href="index.html">la app</a>.</p>
+
+    <div class="card">
+      <h2>Cómo se arma el día del juego</h2>
+      <ol class="pasos">
+        <li><b>Imprimir</b> las cartas de animales y los QR (abajo).</li>
+        <li><b>Esconder los QR</b>: en cada lugar va un QR de cada color. Cada tarjeta dice abajo (en gris) dónde va.</li>
+        <li><b>Mezclador:</b> reparten una carta por gimnasta (mezclando grandes y chiquitas). Sin hablar, cada una imita su animal hasta encontrar a las de su mismo animal: ¡ese es el equipo!</li>
+        <li>Cada equipo deja <b>una grande con el celular</b>, abre la app, elige su animal, carga el nombre y los integrantes, y empieza.</li>
+        <li>Al final, cada celular muestra el puntaje del equipo (consignas + bonus por tiempo) y las fotos.</li>
+      </ol>
+      <label for="base">Dirección de la app (es la que va dentro de los QR)</label>
+      <input id="base" type="text" autocomplete="off">
+      <p class="muted"><small>Tiene que ser la dirección pública donde esté publicada la app (por ejemplo la de Netlify o GitHub Pages). Si estás probando en tu compu, los QR sólo van a andar en esa compu.</small></p>
+    </div>
+  </div>
+
+  <section class="card" id="sec-cartas">
+    <div class="no-print">
+      <h2>1 · Cartas del juego mezclador</h2>
+      <label for="cuantas">¿Cuántas gimnastas juegan?</label>
+      <input id="cuantas" type="number" min="4" max="120" value="24">
+      <span class="muted" id="cuantasInfo"></span><br>
+      <button id="imprimirCartas">🖨️ Imprimir cartas</button>
+    </div>
+    <div class="cartas" id="cartas"></div>
+  </section>
+
+  <section class="card" id="sec-qr">
+    <div class="no-print">
+      <h2>2 · Tarjetas QR (una hoja por equipo)</h2>
+      <p class="muted">Cada tarjeta tiene el QR y, abajo, el código por si el celu no lo abre solo.</p>
+      <button id="imprimirQR">🖨️ Imprimir QR</button>
+    </div>
+    <div id="qrs"></div>
+  </section>
+
+  <section class="card no-print" id="sec-ruta">
+    <h2>3 · Recorrido de cada equipo</h2>
+    <p class="muted">Cada equipo arranca por un lugar distinto para no amontonarse. Etapa → lugar donde está su QR.</p>
+    <div style="overflow-x:auto"><table id="ruta"></table></div>
+  </section>
+</main>
+
+<script src="contenido.js"></script>
+<script src="qrcode.js"></script>
+<script src="organizadora.js"></script>
+</body>
+</html>

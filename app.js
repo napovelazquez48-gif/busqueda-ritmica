@@ -1,0 +1,525 @@
+/* Búsqueda del tesoro · Rítmica Club Ciudad
+   App del equipo (un celular por equipo). Todo se guarda en el propio celular. */
+(() => {
+  "use strict";
+  const J = window.JUEGO;
+  const KEY = "busqueda-ritmica-estado-v1";
+  const $app = document.getElementById("app");
+  const $toast = document.getElementById("toast");
+
+  /* ---------------- utilidades ---------------- */
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const fmt = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+  const N = J.etapas.length;
+
+  /* ---------------- estado (se guarda en el celu) ---------------- */
+  const vacio = () => ({
+    v: 1, paso: "inicio",            // inicio | registro | reglas | juego | fin
+    equipoId: null, nombre: "", integrantes: [],   // {n, g (grande), enc (encargada del celu)}
+    etapa: 0, fase: "reto",          // reto | pista
+    intentos: 0, descartadas: [],
+    resultados: [],                  // por etapa: {p, i (intentos usados), ok, salto}
+    inicio: null, fin: null
+  });
+  function cargar() {
+    try { const r = localStorage.getItem(KEY); if (r) { const o = JSON.parse(r); if (o && o.v === 1) return o; } } catch (e) {}
+    return vacio();
+  }
+  let S = cargar();
+  function guardar() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  /* Estado que no hace falta guardar */
+  const ui = {
+    draft: { equipoId: null, nombre: "", miembros: [], nuevo: "", rol: "chiquita", error: "" },
+    malMsg: "", reto: null, timer: null, fotos: {}, confirmReset: false, audio: null
+  };
+
+  /* ---------------- fotos (IndexedDB) ---------------- */
+  const idb = (() => {
+    let dbp;
+    const abrir = () => dbp || (dbp = new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open("busqueda-ritmica-fotos", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("f");
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    }));
+    return {
+      async put(k, v) { const db = await abrir(); return new Promise((res, rej) => { const t = db.transaction("f", "readwrite"); t.objectStore("f").put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
+      async todas() { const db = await abrir(); return new Promise((res, rej) => { const out = {}; const c = db.transaction("f").objectStore("f").openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out[cur.key] = cur.value; cur.continue(); } else res(out); }; c.onerror = () => rej(c.error); }); },
+      async vaciar() { const db = await abrir(); return new Promise((res, rej) => { const t = db.transaction("f", "readwrite"); t.objectStore("f").clear(); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+    };
+  })();
+
+  function reducir(file, max = 900) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = () => {
+        const k = Math.min(1, max / Math.max(im.width, im.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL("image/jpeg", 0.72));
+      };
+      im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("img")); };
+      im.src = url;
+    });
+  }
+
+  /* ---------------- avisos, sonido, voz ---------------- */
+  let toastT;
+  function aviso(msg, tipo) {
+    $toast.textContent = msg; $toast.className = "ver " + (tipo || "");
+    clearTimeout(toastT); toastT = setTimeout(() => { $toast.className = ""; }, 4200);
+  }
+  function beep(f = 660, d = 0.2) {
+    try {
+      const a = ui.audio || (ui.audio = new (window.AudioContext || window.webkitAudioContext)());
+      const o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = f; g.gain.value = 0.15; o.connect(g); g.connect(a.destination);
+      o.start(); o.stop(a.currentTime + d);
+    } catch (e) {}
+  }
+  function leerEnVoz(txt) {
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(txt); u.lang = "es-AR"; u.rate = 0.95;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  /* ---------------- lógica del juego ---------------- */
+  const etapaActual = () => J.etapas[S.etapa];
+  const sumaPuntos = () => S.resultados.reduce((a, r) => a + (r ? r.p : 0), 0);
+
+  function cerrarEtapa(p, intentos, ok, extra) {
+    S.resultados[S.etapa] = Object.assign({ p, i: intentos, ok }, extra || {});
+    ui.malMsg = ""; guardar();
+  }
+  function responder(ok) {
+    if (ok) {
+      const p = S.intentos === 0 ? (etapaActual().tipo === "reto" ? J.puntos.reto : J.puntos.primerIntento) : J.puntos.segundoIntento;
+      cerrarEtapa(p, S.intentos + 1, true);
+    } else {
+      S.intentos++;
+      if (S.intentos >= 2) cerrarEtapa(0, 2, false);
+      else { ui.malMsg = etapaActual().tipo === "reto" ? "No salió esta vez. ¡Tienen un intento más, a probar de nuevo!" : "Uy, esa no era. ¡Tienen un intento más!"; }
+    }
+    ui.reto = null; guardar(); render();
+  }
+  function avanzar() {
+    if (S.etapa + 1 >= N) { S.fin = Date.now(); S.paso = "fin"; }
+    else { S.etapa++; S.fase = "reto"; S.intentos = 0; S.descartadas = []; }
+    ui.malMsg = ""; ui.reto = null; guardar(); render();
+    window.scrollTo(0, 0);
+  }
+
+  /* QR: llega como ?qr=ROJO-L3 (cámara del celu) o tipeado a mano */
+  function procesarQR(raw) {
+    const code = String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
+    if (!code) { aviso("Escriban el código que dice abajo del QR", "error"); return; }
+    if (S.paso !== "juego") { aviso("Primero armen el equipo y toquen «¡Empezar!» 🙂", "error"); return; }
+    const color = code.split("-")[0];
+    const eq = J.equipos.find(x => x.id.toUpperCase() === color);
+    if (!eq) { aviso("Ese código no es de este juego 🤔", "error"); return; }
+    if (eq.id !== S.equipoId) { aviso(`Ese QR es del equipo ${eq.nombre} ${eq.animal}. ¡Busquen el de su color!`, "error"); return; }
+    const esperado = J.codigo(S.equipoId, J.lugarDe(S.equipoId, S.etapa).id);
+    for (let i = 0; i < S.etapa; i++) {
+      if (J.codigo(S.equipoId, J.lugarDe(S.equipoId, i).id) === code) { aviso("Ese QR ya lo escanearon ✅ Vayan por el que sigue.", "error"); return; }
+    }
+    if (S.fase !== "pista") {
+      aviso(code === esperado ? "¡Lo encontraron! Pero primero resuelvan la consigna 😉" : "Todavía no es momento de ese QR.", "error"); return;
+    }
+    if (code !== esperado) { aviso("Ese QR no es el que sigue. Relean la pista 🔎", "error"); return; }
+    beep(880, 0.25);
+    const ultimo = S.etapa + 1 >= N;
+    avanzar();
+    aviso(ultimo ? "¡Encontraron todos los QR! 🎉" : "¡QR correcto! ✅ Nueva consigna", "ok");
+  }
+
+  function iniciarReto(seg) {
+    clearInterval(ui.timer);
+    ui.reto = { estado: "cuenta", n: 3 }; beep(500, 0.12); render();
+    ui.timer = setInterval(() => {
+      const r = ui.reto; if (!r) { clearInterval(ui.timer); return; }
+      r.n--;
+      if (r.estado === "cuenta") {
+        if (r.n <= 0) { r.estado = "tiempo"; r.n = seg; beep(900, 0.3); } else beep(500, 0.12);
+      } else if (r.estado === "tiempo" && r.n <= 0) {
+        r.estado = "listo"; clearInterval(ui.timer); beep(900, 0.6);
+      }
+      render();
+    }, 1000);
+  }
+
+  function reiniciarTodo() {
+    clearInterval(ui.timer);
+    S = vacio(); guardar(); ui.fotos = {}; ui.reto = null; ui.malMsg = ""; ui.confirmReset = false;
+    ui.draft = { equipoId: null, nombre: "", miembros: [], nuevo: "", rol: "chiquita", error: "" };
+    idb.vaciar().catch(() => {});
+    render();
+  }
+
+  /* ---------------- vistas ---------------- */
+  function vistaInicio() {
+    return `
+    <div class="hero">
+      <div class="big">🎀🔍</div>
+      <h1>${esc(J.titulo)}</h1>
+      <p class="muted">${esc(J.subtitulo)}</p>
+    </div>
+    <div class="card stack">
+      <p>Un celular por equipo. Resuelvan las consignas, encuentren los QR escondidos por el club y sumen puntos. ¡Cuenta también el tiempo!</p>
+      <button class="btn" data-a="irRegistro">Armar el equipo 🐾</button>
+    </div>
+    <div class="pie"><a href="organizadora.html">Soy organizadora</a></div>`;
+  }
+
+  function vistaRegistro() {
+    const d = ui.draft;
+    const eqSel = d.equipoId ? J.equipo(d.equipoId) : null;
+    return `
+    <div class="hero" style="padding-top:18px"><div class="big">🐾</div><h1>Armemos el equipo</h1></div>
+    <div class="card">
+      <label class="campo" style="margin-top:0">1 · ¿Qué animal les tocó?</label>
+      <div class="animales">
+        ${J.equipos.map(e => `
+          <button class="animal-btn" data-a="animal" data-id="${e.id}" style="--c:${e.color};--ink2:${e.ink}" aria-pressed="${d.equipoId === e.id}">
+            <span class="em">${e.animal}</span>${esc(e.animalNombre)}<br><small style="color:inherit;opacity:.85">equipo ${esc(e.nombre)}</small>
+          </button>`).join("")}
+      </div>
+
+      <label class="campo" for="inNombre">2 · Nombre del equipo</label>
+      <input id="inNombre" type="text" maxlength="30" autocomplete="off" data-in="nombre"
+             placeholder="Ej: ${esc(eqSel ? eqSel.sugerido : "Los Zorros")}" value="${esc(d.nombre)}">
+
+      <label class="campo" for="inNuevo">3 · ¿Quiénes son? Agreguen una por una</label>
+      <input id="inNuevo" type="text" maxlength="24" autocomplete="off" data-in="nuevo" data-enter="agregar"
+             placeholder="Nombre" value="${esc(d.nuevo)}">
+      <div class="seg" style="margin:10px 0" role="group" aria-label="Grande o chiquita">
+        <button data-a="rol" data-v="chiquita" aria-pressed="${d.rol === "chiquita"}">Chiquita</button>
+        <button data-a="rol" data-v="grande" aria-pressed="${d.rol === "grande"}">Grande</button>
+      </div>
+      <button class="btn ghost" data-a="agregar">+ Agregar</button>
+      <ul class="miembros" id="lista">${listaMiembros()}</ul>
+      <p class="muted" style="margin:6px 0 0"><small>Entre las grandes, toquen 📱 en la que lleva el celular todo el juego.</small></p>
+      <p class="aviso-error" id="regError">${esc(d.error)}</p>
+    </div>
+    <div style="margin-top:16px"><button class="btn team" data-a="listo">Listo, ¡vamos! →</button></div>`;
+  }
+  function listaMiembros() {
+    const m = ui.draft.miembros;
+    if (!m.length) return `<li><span class="muted">Todavía no agregaron a nadie.</span></li>`;
+    return m.map((x, i) => `
+      <li>
+        <span class="n">${esc(x.n)}</span>
+        <span class="rol">${x.g ? "grande" : "chiquita"}</span>
+        ${x.g ? `<button class="enc" data-a="enc" data-i="${i}" aria-pressed="${!!x.enc}" aria-label="Lleva el celular">📱</button>` : ""}
+        <button data-a="quitar" data-i="${i}" aria-label="Quitar a ${esc(x.n)}">✕</button>
+      </li>`).join("");
+  }
+
+  function vistaReglas() {
+    const eq = J.equipo(S.equipoId);
+    const enc = S.integrantes.find(x => x.enc);
+    return `
+    <div class="hero" style="padding-top:18px"><div class="big">${eq.animal}</div><h1>${esc(S.nombre)}</h1>
+      <p class="muted">equipo ${esc(eq.nombre)} · ${S.integrantes.length} integrantes</p></div>
+    <div class="card team-edge">
+      <h2>Antes de empezar</h2>
+      <ul class="reglas">
+        <li><span class="em">👭</span><span><b>Siempre todas juntas.</b> Nadie se separa del equipo en todo el juego.</span></li>
+        <li><span class="em">📱</span><span><b>${enc ? esc(enc.n) : "Una grande"}</b> lleva el celular y toca las respuestas, pero deciden entre todas.</span></li>
+        <li><span class="em">✌️</span><span>Cada consigna tiene <b>2 intentos</b>: ${J.puntos.primerIntento} puntos si sale al primero, ${J.puntos.segundoIntento} si sale al segundo.</span></li>
+        <li><span class="em">🔍</span><span>Cuando respondan, la app les dice <b>dónde buscar el QR de su color</b>. Escanéenlo con la cámara del celu.</span></li>
+        <li><span class="em">⏱️</span><span>El reloj corre desde que toquen «¡Empezar!». Si llegan rápido, suman <b>puntos extra</b>.</span></li>
+      </ul>
+    </div>
+    <div style="margin-top:16px"><button class="btn team" data-a="empezar">¡Empezar! ⏱️</button></div>`;
+  }
+
+  function cabecera() {
+    const eq = J.equipo(S.equipoId);
+    const pasos = J.etapas.map((_, i) => `<i class="${i < S.etapa || (i === S.etapa && S.fase === "pista") ? "hecho" : i === S.etapa ? "actual" : ""}"></i>`).join("");
+    return `
+    <header class="top">
+      <span class="animal">${eq.animal}</span>
+      <div class="tn"><b>${esc(S.nombre)}</b><small>Etapa ${S.etapa + 1} de ${N}</small></div>
+      <div class="reloj" id="reloj">${fmt(Date.now() - S.inicio)}</div>
+    </header>
+    <div class="pasos" aria-hidden="true">${pasos}</div>
+    <div class="puntos"><span>Puntos</span><b>⭐ ${sumaPuntos()}</b></div>`;
+  }
+
+  function respuestaCorrecta(e) {
+    if (e.tipo === "opcion") return e.opciones[e.correcta];
+    if (e.tipo === "texto") return e.respuestas[0];
+    return "";
+  }
+
+  function vistaJuego() {
+    const e = etapaActual();
+    const res = S.resultados[S.etapa];
+    let cuerpo;
+    if (S.fase === "pista") cuerpo = vistaPista();
+    else if (res) cuerpo = vistaResultado(e, res);
+    else cuerpo = vistaConsigna(e);
+    return cabecera() + cuerpo + `
+      <div class="pie"><button class="link" data-a="reiniciar">${ui.confirmReset ? "¿Seguro? Se borra todo. Tocá de nuevo" : "Empezar de nuevo (borra todo)"}</button></div>`;
+  }
+
+  function puntosIntentos() {
+    return `<div class="intentos" aria-label="Intentos">Intentos: ${[0, 1].map(i => `<i class="${i < S.intentos ? "uso" : ""}"></i>`).join("")}<span>${S.intentos === 0 ? "2 disponibles" : "1 disponible"}</span></div>`;
+  }
+
+  function vistaConsigna(e) {
+    const cab = `
+      <span class="chip">${esc(e.categoria || "Consigna")}</span>${e.ejemplo ? '<span class="chip ejemplo">EJEMPLO</span>' : ""}
+      ${"speechSynthesis" in window ? `<button class="btn small ghost leer" data-a="leer" aria-label="Leer en voz alta">🔊</button>` : ""}
+      <p class="consigna">${esc(e.texto)}</p>
+      ${e.imagen ? `<img class="consigna-img" src="${esc(e.imagen)}" alt="">` : ""}`;
+    const mal = ui.malMsg ? `<div class="mal-msg">${esc(ui.malMsg)}</div>` : "";
+    let inter = "";
+    if (e.tipo === "opcion") {
+      inter = puntosIntentos() + mal + `<div class="opciones">${e.opciones.map((o, i) =>
+        `<button class="op" data-a="opcion" data-i="${i}" ${S.descartadas.includes(i) ? "disabled" : ""}>${esc(o)}</button>`).join("")}</div>`;
+    } else if (e.tipo === "texto") {
+      inter = puntosIntentos() + mal + `
+        <input id="inRespuesta" type="text" autocomplete="off" autocapitalize="none" placeholder="Escriban la respuesta" data-enter="enviarTexto">
+        <div style="margin-top:12px"><button class="btn team" data-a="enviarTexto">Responder</button></div>`;
+    } else if (e.tipo === "foto") {
+      const f = ui.fotos[S.etapa];
+      inter = `<input id="fotoInput" type="file" accept="image/*" capture="environment" hidden>` + (f
+        ? `<img class="foto-prev" src="${f}" alt="Foto sacada">
+           <div class="row"><button class="btn ghost" data-a="foto">🔄 Repetir</button><button class="btn ok" data-a="fotoOk">✅ Listo</button></div>`
+        : `<button class="btn team" data-a="foto">📷 Sacar foto</button>
+           <div style="text-align:center;margin-top:12px"><button class="btn small ghost" data-a="fotoSaltar">No podemos sacar foto (0 puntos)</button></div>`);
+    } else if (e.tipo === "reto") {
+      const r = ui.reto;
+      if (e.segundos && !r) {
+        inter = puntosIntentos() + mal + `<p class="muted">Cuando estén todas listas, toquen el botón. Hay cuenta regresiva.</p><button class="btn team" data-a="cuenta">¡Estamos listas! ⏱️ ${e.segundos} segundos</button>`;
+      } else if (e.segundos && r && r.estado !== "listo") {
+        inter = `<div class="cuenta ${r.estado === "tiempo" ? "ya" : ""}">${r.estado === "cuenta" ? r.n : r.n}</div>
+                 <p style="text-align:center;font-weight:800">${r.estado === "cuenta" ? "¡Prepárense!" : "¡Aguanten así!"}</p>`;
+      } else {
+        inter = (e.segundos ? `<div class="cuenta ya">✔</div>` : puntosIntentos() + mal) +
+          `<p style="text-align:center;font-weight:800">¿Lo lograron todas?</p>
+           <div class="row"><button class="btn bad" data-a="retoNo">No</button><button class="btn ok" data-a="retoSi">¡Sí!</button></div>`;
+      }
+    }
+    return `<div class="card team-edge">${cab}${inter}</div>`;
+  }
+
+  function vistaResultado(e, r) {
+    let emoji = "🎯", titulo = "¡A la primera!", extra = "";
+    if (r.salto) { emoji = "⏭️"; titulo = "Seguimos sin foto"; }
+    else if (e.tipo === "foto") { emoji = "📸"; titulo = "¡Qué linda foto!"; }
+    else if (r.ok && r.i === 1 && e.tipo === "reto") { emoji = "💪"; titulo = "¡Reto cumplido!"; }
+    else if (r.ok && r.i === 1) { emoji = "🎯"; titulo = "¡A la primera!"; }
+    else if (r.ok) { emoji = "👏"; titulo = "¡Lo lograron en el segundo intento!"; }
+    else {
+      emoji = "💪"; titulo = "Esta vez no salió";
+      const c = respuestaCorrecta(e);
+      if (c) extra = `<p>La respuesta era: <b>${esc(c)}</b></p>`;
+    }
+    return `
+    <div class="card team-edge resultado">
+      <div class="big">${emoji}</div>
+      <h2>${titulo}</h2>
+      <div class="pts">+${r.p} puntos</div>
+      ${extra}
+      <button class="btn team" data-a="seguir">Ver dónde está el QR →</button>
+    </div>`;
+  }
+
+  function vistaPista() {
+    const eq = J.equipo(S.equipoId);
+    const lug = J.lugarDe(S.equipoId, S.etapa);
+    const ejemplo = J.codigo(S.equipoId, lug.id);
+    const enc = S.integrantes.find(x => x.enc);
+    return `
+    <div class="card pista team-edge">
+      <div class="qr-aviso"><span class="em">📍</span><span>${S.etapa + 1 >= N ? "¡El último QR! " : ""}Busquen el QR <u>${esc(eq.nombre.toLowerCase())}</u> ${eq.animal}</span></div>
+      <p class="lugar">${esc(lug.pista)}</p>
+      <p class="muted">Cuando lo encuentren, escanéenlo con la cámara del celular.</p>
+      <div class="manual">
+        <label class="campo" for="codigoManual" style="margin-top:0">¿No se abre? Escriban el código que está abajo del QR</label>
+        <input id="codigoManual" type="text" autocomplete="off" autocapitalize="characters" placeholder="Ej: ${esc(ejemplo)}" data-enter="codigo">
+        <div style="margin-top:10px"><button class="btn ghost" data-a="codigo">Probar código</button></div>
+      </div>
+    </div>
+    <p class="juntas">👭 Todo el equipo, siempre juntas${enc ? ` · 📱 ${esc(enc.n)}` : ""}</p>`;
+  }
+
+  function calcularFinal() {
+    const base = sumaPuntos();
+    const ms = (S.fin || Date.now()) - S.inicio;
+    const b = J.bonusTiempo;
+    const bonus = Math.round(b.max * Math.max(0, 1 - (ms / 60000) / b.minutosParaCero));
+    const primero = S.resultados.filter(r => r && r.ok && r.i === 1 && !r.salto).length;
+    const segundo = S.resultados.filter(r => r && r.ok && r.i === 2).length;
+    return { base, ms, bonus, total: base + bonus, primero, segundo };
+  }
+
+  function vistaFin() {
+    const eq = J.equipo(S.equipoId), f = calcularFinal();
+    const fotos = J.etapas.map((e, i) => ({ e, i })).filter(x => x.e.tipo === "foto" && ui.fotos[x.i] && S.resultados[x.i] && S.resultados[x.i].ok);
+    return `
+    <div class="hero" style="padding-top:22px">
+      <div class="big">🎉</div>
+      <h1>¡Llegaron!</h1>
+      <p><b>${eq.animal} ${esc(S.nombre)}</b></p>
+    </div>
+    <div class="card team-edge">
+      <div class="muted" style="text-align:center;font-weight:800">PUNTAJE TOTAL</div>
+      <div class="total">${f.total}</div>
+      <table class="desglose">
+        <tr><td>Consignas (${f.primero} a la primera, ${f.segundo} a la segunda)</td><td>${f.base}</td></tr>
+        <tr><td>Bonus por tiempo (${fmt(f.ms)})</td><td>+${f.bonus}</td></tr>
+        <tr class="t"><td><b>Total</b></td><td>${f.total}</td></tr>
+      </table>
+      <p style="text-align:center;margin:16px 0 0;font-weight:800">${esc(J.mensajeFinal)}</p>
+    </div>
+    ${fotos.length ? `<div class="card" style="margin-top:14px"><h2>📸 Fotos del equipo</h2><div class="galeria">${fotos.map(x => `<img src="${ui.fotos[x.i]}" alt="Foto del equipo">`).join("")}</div></div>` : ""}
+    <div class="pie"><button class="link" data-a="reiniciar">${ui.confirmReset ? "¿Seguro? Se borra todo. Tocá de nuevo" : "Empezar de nuevo (borra todo)"}</button></div>`;
+  }
+
+  /* ---------------- render ---------------- */
+  function render() {
+    const root = document.documentElement.style;
+    const eq = S.equipoId ? J.equipo(S.equipoId) : (S.paso === "registro" && ui.draft.equipoId ? J.equipo(ui.draft.equipoId) : null);
+    root.setProperty("--team", eq ? eq.color : "#7b2cbf");
+    root.setProperty("--team-ink", eq ? eq.ink : "#ffffff");
+    const vistas = { inicio: vistaInicio, registro: vistaRegistro, reglas: vistaReglas, juego: vistaJuego, fin: vistaFin };
+    $app.innerHTML = (vistas[S.paso] || vistaInicio)();
+  }
+
+  /* ---------------- eventos ---------------- */
+  const acciones = {
+    irRegistro() { S.paso = "registro"; guardar(); render(); },
+
+    animal(b) {
+      const d = ui.draft, prev = d.equipoId ? J.equipo(d.equipoId) : null;
+      d.equipoId = b.dataset.id;
+      const eq = J.equipo(d.equipoId);
+      if (!d.nombre.trim() || (prev && d.nombre === prev.sugerido)) d.nombre = eq.sugerido;
+      document.querySelectorAll('[data-a="animal"]').forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      const inp = document.getElementById("inNombre"); if (inp) inp.value = d.nombre;
+      document.documentElement.style.setProperty("--team", eq.color);
+      document.documentElement.style.setProperty("--team-ink", eq.ink);
+    },
+    rol(b) {
+      ui.draft.rol = b.dataset.v;
+      document.querySelectorAll('[data-a="rol"]').forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    },
+    agregar() {
+      const d = ui.draft, n = d.nuevo.trim();
+      if (!n) return;
+      d.miembros.push({ n, g: d.rol === "grande", enc: false });
+      d.nuevo = ""; d.error = "";
+      const inp = document.getElementById("inNuevo"); if (inp) { inp.value = ""; inp.focus(); }
+      document.getElementById("lista").innerHTML = listaMiembros();
+      document.getElementById("regError").textContent = "";
+    },
+    quitar(b) { ui.draft.miembros.splice(+b.dataset.i, 1); document.getElementById("lista").innerHTML = listaMiembros(); },
+    enc(b) {
+      const m = ui.draft.miembros, i = +b.dataset.i, ya = m[i].enc;
+      m.forEach(x => { x.enc = false; }); m[i].enc = !ya;
+      document.getElementById("lista").innerHTML = listaMiembros();
+    },
+    listo() {
+      const d = ui.draft, err = document.getElementById("regError");
+      const fallo = !d.equipoId ? "Elijan el animal que les tocó 🐾"
+        : !d.nombre.trim() ? "Falta el nombre del equipo"
+        : !d.miembros.length ? "Agreguen al menos una integrante"
+        : !d.miembros.some(x => x.g) ? "Tiene que haber al menos una grande que lleve el celular"
+        : !d.miembros.some(x => x.enc) ? "Toquen 📱 en la grande que lleva el celular" : "";
+      if (fallo) { d.error = fallo; err.textContent = fallo; return; }
+      S.equipoId = d.equipoId; S.nombre = d.nombre.trim();
+      S.integrantes = d.miembros.map(x => ({ n: x.n, g: x.g, enc: !!x.enc }));
+      S.paso = "reglas"; guardar(); render(); window.scrollTo(0, 0);
+    },
+    empezar() { S.paso = "juego"; S.inicio = Date.now(); S.etapa = 0; S.fase = "reto"; S.intentos = 0; S.descartadas = []; S.resultados = []; guardar(); render(); window.scrollTo(0, 0); },
+
+    opcion(b) {
+      if (S.resultados[S.etapa]) return;
+      const i = +b.dataset.i;
+      if (i === etapaActual().correcta) responder(true);
+      else { S.descartadas.push(i); responder(false); }
+    },
+    enviarTexto() {
+      if (S.resultados[S.etapa]) return;
+      const inp = document.getElementById("inRespuesta"), v = norm(inp ? inp.value : "");
+      if (!v) { aviso("Escriban una respuesta primero ✍️", "error"); return; }
+      const ok = etapaActual().respuestas.some(r => { const a = norm(r); return v === a || (" " + v + " ").includes(" " + a + " "); });
+      responder(ok);
+    },
+    cuenta() { iniciarReto(etapaActual().segundos); },
+    retoSi() { responder(true); },
+    retoNo() { responder(false); },
+    foto() { const i = document.getElementById("fotoInput"); if (i) { i.value = ""; i.click(); } },
+    fotoOk() { cerrarEtapa(J.puntos.foto, 1, true); render(); },
+    fotoSaltar() { cerrarEtapa(0, 1, false, { salto: true }); render(); },
+    seguir() { S.fase = "pista"; guardar(); render(); window.scrollTo(0, 0); },
+    leer() {
+      const e = etapaActual();
+      leerEnVoz(e.texto + (e.opciones ? ". Opciones: " + e.opciones.join(". ") : ""));
+    },
+    codigo() { const i = document.getElementById("codigoManual"); procesarQR(i ? i.value : ""); },
+    reiniciar() {
+      if (!ui.confirmReset) { ui.confirmReset = true; render(); setTimeout(() => { if (ui.confirmReset) { ui.confirmReset = false; render(); } }, 4000); }
+      else reiniciarTodo();
+    }
+  };
+
+  $app.addEventListener("click", ev => {
+    const b = ev.target.closest("[data-a]");
+    if (b && acciones[b.dataset.a]) acciones[b.dataset.a](b, ev);
+  });
+  $app.addEventListener("input", ev => {
+    const t = ev.target;
+    if (t.dataset.in === "nombre") ui.draft.nombre = t.value;
+    if (t.dataset.in === "nuevo") ui.draft.nuevo = t.value;
+  });
+  $app.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && ev.target.dataset && ev.target.dataset.enter) { ev.preventDefault(); acciones[ev.target.dataset.enter](ev.target); }
+  });
+  $app.addEventListener("change", async ev => {
+    const t = ev.target;
+    if (t.id !== "fotoInput" || !t.files || !t.files[0]) return;
+    try {
+      const url = await reducir(t.files[0]);
+      ui.fotos[S.etapa] = url; render();
+      try { await idb.put(S.etapa, url); } catch (e) {}
+    } catch (e) { aviso("No pude leer esa foto. Probá de nuevo 📷", "error"); }
+  });
+
+  /* Si el QR se abrió en otra pestaña, ésta se actualiza sola */
+  window.addEventListener("storage", ev => { if (ev.key === KEY) { S = cargar(); render(); } });
+
+  setInterval(() => {
+    const r = document.getElementById("reloj");
+    if (r && S.paso === "juego" && S.inicio) r.textContent = fmt(Date.now() - S.inicio);
+  }, 1000);
+
+  /* ---------------- arranque ---------------- */
+  if ((S.paso === "juego" || S.paso === "fin") && !J.equipo(S.equipoId)) S = vacio();
+  render();
+  idb.todas().then(f => { ui.fotos = f || {}; if ((S.paso === "juego" || S.paso === "fin") && !ui.reto) render(); }).catch(() => {});
+
+  const qr = new URLSearchParams(location.search).get("qr");
+  if (qr) {
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    procesarQR(qr);
+  }
+
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
+  /* para pruebas */
+  window.__juego = { get S() { return S; }, procesarQR };
+})();
