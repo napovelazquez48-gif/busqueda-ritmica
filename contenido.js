@@ -154,18 +154,17 @@ window.JUEGO = {
   segundosCarga: 5,
   chistes: [
     "Esperando que cargue la app, y que estiren los pies 🦶",
-    "Cargando… mientras alguien busca su aro, que seguro estaba en el otro bolso",
     "Cargando… la cinta se está desenredando, ténganos paciencia",
-    "Esperando que cargue, tan estirada como una spagat 🤸‍♀️",
     "Cargando… más lento que una profe diciendo \"cinco minutitos más\"",
-    "Esperando la próxima pista, y que alguien se acuerde de cerrar los lockers",
-    "Cargando… la pelota está rebotando por el camino, ya llega",
-    "Cargando… calentando los giros para que no se maree la pista",
-    "Esperando que cargue, mientras se hace el moño perfecto",
-    "Cargando… la soga se ató sola, estamos desatándola",
-    "Un segundito: las mazas están haciendo equilibrio con la conexión",
-    "Esperando la pista… ¡aprovechen para estirar los pies y sonreír para el jurado!"
+    "¿Cuál es el aparato más cariñoso? La cinta, porque siempre te envuelve.",
+    "Cargando… el aro está dando vueltas buscando la señal",
+    "Cargando… la pelota se fue a buscar la próxima pista, ya vuelve",
+    "Un segundito: la página está haciendo banco antes de empezar",
+    "Esperando que las entrenadoras terminen de armarse el mate 🧉",
+    "Esperando que se saquen las zapatillas para entrar a la alfombra",
+    "Cargando… las gimnastas ya están en posición, solo falta escuchar el \"pip\" de la música 🎶"
   ],
+
 
 
   mensajeFinal: "¡Corran a mostrarle este resultado a la profe!",
