@@ -36,7 +36,7 @@
   /* Estado que no hace falta guardar */
   const ui = {
     draft: { equipoId: null, nombre: "", miembros: [], nuevo: "", rol: "escuela", error: "" },
-    malMsg: "", qrHuerfano: null, instalar: null, reto: null, timer: null, fotos: {}, confirmReset: false, audio: null
+    malMsg: "", qrHuerfano: null, instalar: null, reto: null, timer: null, fotos: {}, multi: {}, confirmReset: false, audio: null
   };
 
   /* ---------------- fotos (IndexedDB) ---------------- */
@@ -52,11 +52,25 @@
     }));
     return {
       async put(k, v) { const db = await abrir(); return new Promise((res, rej) => { const t = db.transaction("f", "readwrite"); t.objectStore("f").put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
+      async borrar(k) { const db = await abrir(); return new Promise(res => { const t = db.transaction("f", "readwrite"); t.objectStore("f").delete(k); t.oncomplete = res; t.onerror = res; }); },
       async todas() { const db = await abrir(); return new Promise((res, rej) => { const out = {}; const c = db.transaction("f").objectStore("f").openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out[cur.key] = cur.value; cur.continue(); } else res(out); }; c.onerror = () => rej(c.error); }); },
       async vaciar() { const db = await abrir(); return new Promise((res, rej) => { const t = db.transaction("f", "readwrite"); t.objectStore("f").clear(); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
     };
   })();
 
+  /* Junta varias fotos (data URLs) en una sola imagen, una al lado de la otra */
+  function collage(urls) {
+    return Promise.all(urls.map(u => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = u; }))).then(ims => {
+      const w = 480, h = 640, c = document.createElement("canvas");
+      c.width = w * ims.length; c.height = h;
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      ims.forEach((im, i) => {
+        const k = Math.min(w / im.width, h / im.height), dw = im.width * k, dh = im.height * k;
+        g.drawImage(im, i * w + (w - dw) / 2, (h - dh) / 2, dw, dh);
+      });
+      return c.toDataURL("image/jpeg", 0.72);
+    });
+  }
   function reducir(file, max = 900) {
     return new Promise((res, rej) => {
       const url = URL.createObjectURL(file), im = new Image();
@@ -164,7 +178,7 @@
   }
   function avanzar() {
     if (S.etapa + 1 >= NU()) { S.fin = Date.now(); S.paso = "fin"; }
-    else { S.etapa++; S.fase = "reto"; S.intentos = 0; S.descartadas = []; }
+    else { S.etapa++; S.fase = etapaActual().pos === 1 ? "pista" : "reto"; S.intentos = 0; S.descartadas = []; }   // antes de cada etapa: pista del lugar
     ui.malMsg = ""; ui.reto = null; guardar(); render(); sync();
     window.scrollTo(0, 0);
   }
@@ -188,13 +202,13 @@
       if (J.codigo(S.equipoId, J.lugarDe(S.equipoId, i).id) === code) { aviso("Ese QR ya lo escanearon ✅ Vayan por el que sigue.", "error"); return; }
     }
     if (S.fase !== "pista") {
-      aviso(code === esperado ? "¡Lo encontraron! Pero primero resuelvan la consigna 😉" : "Todavía no es momento de ese QR.", "error"); return;
+      aviso(code === esperado ? "Ese QR ya lo escanearon ✅ Ahora resuelvan la consigna." : "Todavía no es momento de ese QR.", "error"); return;
     }
     if (code !== esperado) { aviso("Ese QR no es el que sigue. Relean la pista 🔎", "error"); return; }
     beep(880, 0.25);
-    const ultimo = S.etapa + 1 >= NU();
-    avanzar();
-    aviso(ultimo ? "¡Encontraron todos los QR! 🎉" : "¡QR correcto! ✅ Nueva consigna", "ok");
+    S.fase = "reto"; S.intentos = 0; S.descartadas = []; ui.malMsg = ""; ui.reto = null;
+    guardar(); render(); window.scrollTo(0, 0);
+    aviso(grupo + 1 >= NG ? "¡Último lugar! ✅ Última consigna" : "¡QR correcto! ✅ Nueva consigna", "ok");
   }
 
   function iniciarReto(seg) {
@@ -234,8 +248,8 @@
       <h2>¿Cómo se juega?</h2>
       <ul class="reglas">
         <li><span class="em">🐾</span><span>Se arman los equipos con el juego de los animales.</span></li>
-        <li><span class="em">❓</span><span>La app les da una consigna: pregunta, foto o reto.</span></li>
-        <li><span class="em">📍</span><span>Al resolverla, les dice dónde buscar el <b>QR de su color</b>.</span></li>
+        <li><span class="em">📍</span><span>La app les dice adónde ir a buscar el <b>QR de su color</b>.</span></li>
+        <li><span class="em">❓</span><span>Al escanearlo, les da una consigna: pregunta, foto o reto. Al resolverla, les dice el próximo lugar.</span></li>
         <li><span class="em">⭐</span><span>Suman puntos, y si llegan rápido, ¡puntos extra!</span></li>
       </ul>
       <p class="muted" style="margin:0"><small>👭 Todo el equipo se mueve junto. <b>Un solo celular por equipo.</b></small></p>
@@ -324,7 +338,7 @@
         <li><span class="em">👭</span><span><b>Siempre todas juntas.</b> Nadie se separa del equipo en todo el juego.</span></li>
         <li><span class="em">📱</span><span><b>${enc ? esc(enc.n) : "Una de ustedes"}</b> lleva el celular y toca las respuestas, pero deciden entre todas.</span></li>
         <li><span class="em">✌️</span><span>Cada consigna tiene <b>2 intentos</b>: ${J.puntos.primerIntento} puntos si sale al primero, ${J.puntos.segundoIntento} si sale al segundo.</span></li>
-        <li><span class="em">🔍</span><span>Cuando respondan, la app les dice <b>dónde buscar el QR de su color</b>. Escanéenlo con la cámara del celu.</span></li>
+        <li><span class="em">🔍</span><span>Primero la app les dice <b>dónde buscar el QR de su color</b>. Escanéenlo con la cámara del celu: ahí aparece la consigna.</span></li>
         <li><span class="em">⏱️</span><span>El reloj corre desde que toquen «¡Empezar!». Si llegan rápido, suman <b>puntos extra</b>.</span></li>
       </ul>
     </div>
@@ -393,12 +407,20 @@
         <input id="inRespuesta" type="text" autocomplete="off" autocapitalize="none" placeholder="Escriban la respuesta" data-enter="enviarTexto">
         <div style="margin-top:12px"><button class="btn team" data-a="enviarTexto">Responder</button></div>`;
     } else if (e.tipo === "foto") {
-      const f = ui.fotos[S.etapa];
-      inter = `<input id="fotoInput" type="file" accept="image/*" capture="environment" hidden>` + (f
-        ? `<img class="foto-prev" src="${f}" alt="Foto sacada">
-           <div class="row"><button class="btn ghost" data-a="foto">🔄 Repetir</button><button class="btn ok" data-a="fotoOk">✅ Listo</button></div>`
-        : `<button class="btn team" data-a="foto">📷 Sacar foto</button>
-           <div style="text-align:center;margin-top:12px"><button class="btn small ghost" data-a="fotoSaltar">No podemos sacar foto (0 puntos)</button></div>`);
+      const f = ui.fotos[S.etapa], n = e.fotos || 1, tomadas = ui.multi[S.etapa] || [];
+      const input = `<input id="fotoInput" type="file" accept="image/*" capture="environment" hidden>`;
+      const saltar = `<div style="text-align:center;margin-top:12px"><button class="btn small ghost" data-a="fotoSaltar">No podemos sacar foto (0 puntos)</button></div>`;
+      if (f) {
+        inter = input + `<img class="foto-prev" src="${f}" alt="${n > 1 ? "Fotos sacadas" : "Foto sacada"}">
+           <div class="row"><button class="btn ghost" data-a="${n > 1 ? "fotoRepetir" : "foto"}">🔄 Repetir${n > 1 ? " todas" : ""}</button><button class="btn ok" data-a="fotoOk">✅ Listo</button></div>`;
+      } else if (n > 1) {
+        inter = input + `<div class="fotos-multi">${Array.from({ length: n }, (_, i) =>
+          tomadas[i] ? `<img src="${tomadas[i]}" alt="Foto ${i + 1}">` : `<span class="${i === tomadas.length ? "sig" : ""}">${i + 1}</span>`).join("")}</div>
+          <button class="btn team" data-a="foto">📷 Sacar foto ${tomadas.length + 1} de ${n}</button>` +
+          (tomadas.length ? `<div style="text-align:center;margin-top:12px"><button class="btn small ghost" data-a="fotoRepetir">Empezar de nuevo</button></div>` : "") + saltar;
+      } else {
+        inter = input + `<button class="btn team" data-a="foto">📷 Sacar foto</button>` + saltar;
+      }
     } else if (e.tipo === "reto") {
       const r = ui.reto;
       if (e.segundos && !r) {
@@ -434,7 +456,7 @@
       <div class="pts">${r.foto && NUBE.activa ? `⏳ +${r.p} cuando la profe apruebe la foto` : `+${r.p} puntos`}</div>
       ${extra}
       ${e.imagenCompleta ? `<img class="consigna-img" src="${esc(e.imagenCompleta)}" alt="Foto completa" onerror="this.remove()">` : ""}
-      <button class="btn team" data-a="seguir">${e.qr ? "Ver dónde está el QR →" : "Siguiente consigna →"}</button>
+      <button class="btn team" data-a="seguir">${!unidades()[S.etapa + 1] ? "¡Terminar! 🏁" : unidades()[S.etapa + 1].pos === 1 ? "Ver el próximo lugar →" : "Siguiente consigna →"}</button>
     </div>`;
   }
 
@@ -444,7 +466,7 @@
     const enc = S.integrantes.find(x => x.enc);
     return `
     <div class="card pista team-edge">
-      <div class="qr-aviso"><span class="em">📍</span><span>${S.etapa + 1 >= NU() ? "¡El último QR! " : ""}Busquen el QR <u>${esc(eq.nombre.toLowerCase())}</u> ${eq.animal}</span></div>
+      <div class="qr-aviso"><span class="em">📍</span><span>${etapaActual().grupo === 0 ? "¡Arrancamos! " : etapaActual().grupo + 1 >= NG ? "¡El último QR! " : ""}Busquen el QR <u>${esc(eq.nombre.toLowerCase())}</u> ${eq.animal}</span></div>
       <p class="lugar">${esc(lug.pista)}</p>
       <p class="muted">Cuando lo encuentren, escanéenlo con la cámara del celular.</p>
       <div class="manual">
@@ -555,7 +577,7 @@
       S.integrantes = d.miembros.map(x => ({ n: x.n, cat: x.cat, enc: !!x.enc }));
       S.paso = "reglas"; guardar(); render(); window.scrollTo(0, 0);
     },
-    empezar() { S.paso = "juego"; S.partidaId = uuid(); S.fotoEstado = {}; S.fotoMult = {}; S.inicio = Date.now(); S.etapa = 0; S.fase = "reto"; S.intentos = 0; S.descartadas = []; S.resultados = []; guardar(); render(); window.scrollTo(0, 0); sync(); },
+    empezar() { S.paso = "juego"; S.partidaId = uuid(); S.fotoEstado = {}; S.fotoMult = {}; S.inicio = Date.now(); S.etapa = 0; S.fase = "pista"; S.intentos = 0; S.descartadas = []; S.resultados = []; guardar(); render(); window.scrollTo(0, 0); sync(); },
 
     opcion(b) {
       if (S.resultados[S.etapa]) return;
@@ -577,9 +599,10 @@
     retoSi() { responder(true); },
     retoNo() { responder(false); },
     foto() { const i = document.getElementById("fotoInput"); if (i) { i.value = ""; i.click(); } },
+    fotoRepetir() { delete ui.multi[S.etapa]; delete ui.fotos[S.etapa]; idb.borrar(S.etapa).catch(() => {}); render(); },
     fotoOk() { cerrarEtapa(J.puntos.foto, 1, true, { foto: true }); S.fotoEstado[S.etapa] = NUBE.activa ? "sin_enviar" : "local"; guardar(); render(); sync(); },
     fotoSaltar() { cerrarEtapa(0, 1, false, { salto: true }); render(); sync(); },
-    seguir() { if (etapaActual().qr) { S.fase = "pista"; guardar(); render(); window.scrollTo(0, 0); } else avanzar(); },
+    seguir() { avanzar(); },
     leer() {
       const e = etapaActual();
       leerEnVoz(e.texto + (e.opciones ? ". Opciones: " + e.opciones.join(". ") : ""));
@@ -607,7 +630,15 @@
     const t = ev.target;
     if (t.id !== "fotoInput" || !t.files || !t.files[0]) return;
     try {
-      const url = await reducir(t.files[0]);
+      const url = await reducir(t.files[0]), n = etapaActual().fotos || 1;
+      if (n > 1) {
+        const arr = ui.multi[S.etapa] = (ui.multi[S.etapa] || []).concat(url);
+        if (arr.length < n) { render(); return; }
+        const junta = await collage(arr);
+        ui.fotos[S.etapa] = junta; render();
+        try { await idb.put(S.etapa, junta); } catch (e) {}
+        return;
+      }
       ui.fotos[S.etapa] = url; render();
       try { await idb.put(S.etapa, url); } catch (e) {}
     } catch (e) { aviso("No pude leer esa foto. Probá de nuevo 📷", "error"); }

@@ -25,8 +25,8 @@ const FOTO_EQUILIBRIO = Object.assign(foto("📸 Foto",
   "¡Foto! Tienen que mandar una foto de TODAS haciendo un equilibrio de gimnasia. (Si salen todas en la foto vale doble. Si cada una hace un equilibrio diferente, vale triple.)"),
   { multi: [{ x: 2, texto: "Salen todas" }, { x: 3, texto: "Todas, equilibrios distintos" }] });
 const FOTO_RANDOM = Object.assign(foto("📸 Desafío",
-  "DESAFÍO: ¡Sáquense una foto con 3 personas random! (Si una es un bebé, vale doble.)"),
-  { multi: [{ x: 2, texto: "Hay un bebé" }] });
+  "DESAFÍO: ¡Sáquense 3 fotos con 3 personas random, una foto con cada una! (Si una es un bebé, vale doble.)"),
+  { fotos: 3, multi: [{ x: 2, texto: "Hay un bebé" }] });
 const FOTO_CHIQUITA = foto("📸 Desafío",
   "DESAFÍO: ¡Manden una foto de la más chiquita del grupo haciendo una cara loca!");
 const FOTO_ESQUEMA = foto("📸 Desafío",
@@ -40,11 +40,11 @@ const GALA = [
   op("✨ Gala 2024", "¿Cuál fue el regalo?", ["Toalla", "Cuadernos", "Bolsas para punteras", "Vinchas de skincare"], "Vinchas de skincare")
 ];
 const APARATOS = ["Mazas", "Soga", "Aro", "Cinta"];
-/* Fotos de las mallas: fotos/malla-<equipo>.jpg = el pedacito para adivinar,
-   fotos/malla-<equipo>-completa.jpg = la foto entera que se muestra al terminar la consigna. */
+/* Fotos de las mallas (van sueltas, junto a index.html): malla-<equipo>.jpg = el pedacito para adivinar,
+   malla-<equipo>-completa.jpg = la foto entera que se muestra al terminar la consigna. */
 const malla = (equipo, opciones, correcta) =>
   op("👗 ¿De quién es esta malla?", "¿De quién es esta malla? Miren bien este pedacito 🔍", opciones, correcta,
-     { imagen: "fotos/malla-" + equipo + ".jpg", imagenCompleta: "fotos/malla-" + equipo + "-completa.jpg" });
+     { imagen: "malla-" + equipo + ".jpg", imagenCompleta: "malla-" + equipo + "-completa.jpg" });
 
 window.JUEGO = {
   titulo: "Búsqueda del tesoro",
@@ -72,14 +72,14 @@ window.JUEGO = {
   /* Lugares del club donde se esconden los QR (en cada lugar va un QR de cada color).
      `pista` es lo que ve el equipo en la app para saber adónde ir. */
   lugares: [
-    { id: "L1", nombre: "Isla",              pista: "ISLA: ¡donde se hacen los fogones en los campamentos!" },
-    { id: "L2", nombre: "Monti",             pista: "MONTI: el lugar en el que más les gusta entrenar!!! (Sobre todo al trío open). ¡Ojo con las arañas!!!!" },
-    { id: "L3", nombre: "Vestuario Norte",   pista: "VESTUARIO NORTE: nos vamos a la pile oh oh oh oh oh. ¡Cámbiense primero!!!!" },
-    { id: "L4", nombre: "Perro",             pista: "PERRO: punto de encuentro muni. Capaz se cruzan algún profe en las escaleras 🐶" },
-    { id: "L5", nombre: "Paleta",            pista: "PALETA: hace poco se hizo un mundial en el club, ¿de qué deporte?" },
-    { id: "L6", nombre: "Gim 4",             pista: "GIM 4: ¡cierren los lockers!!!! ¡Guarden los aros!!! ¡Estiren los pies!!!!" },
-    { id: "L7", nombre: "Kiosco",            pista: "KIOSCO: no trajeron agua, se quedaron sin, no merendaron, SIIII, ¡PUEDEN IR A COMPRAR!!!!" },
-    { id: "L8", nombre: "Playón de básquet", pista: "PLAYÓN DE BÁSQUET: el deporte que nos saca el gimnasio los miércoles, no solo tienen cancha adentro." }
+    { id: "L1", nombre: "Isla",              pista: "¡Donde se hacen los fogones en los campamentos!" },
+    { id: "L2", nombre: "Monti",             pista: "El lugar en el que más les gusta entrenar!!! (Sobre todo al trío open). ¡Ojo con las arañas!!!!" },
+    { id: "L3", nombre: "Vestuario Norte",   pista: "Nos vamos a la pile oh oh oh oh oh. ¡Cámbiense primero!!!!" },
+    { id: "L4", nombre: "Perro",             pista: "Punto de encuentro muni. Capaz se cruzan algún profe en las escaleras 🐶" },
+    { id: "L5", nombre: "Paleta",            pista: "Hace poco se hizo un mundial en el club, ¿de qué deporte?" },
+    { id: "L6", nombre: "Gim 4",             pista: "¡Cierren los lockers!!!! ¡Guarden los aros!!! ¡Estiren los pies!!!!" },
+    { id: "L7", nombre: "Kiosco",            pista: "No trajeron agua, se quedaron sin, no merendaron, SIIII, ¡PUEDEN IR A COMPRAR!!!!" },
+    { id: "L8", nombre: "Playón de básquet", pista: "El deporte que nos saca el gimnasio los miércoles, no solo tienen cancha adentro." }
   ],
 
   /* Etapas: cada equipo tiene las suyas. Cada ETAPA termina en un QR escondido en un lugar
@@ -183,7 +183,8 @@ window.JUEGO = {
     }
     return cache[equipoId];
   };
-  /* Cada equipo arranca por un lugar distinto para no amontonarse. `etapaIdx` = número de etapa (0..7). */
+  /* Cada equipo arranca por un lugar distinto para no amontonarse (rojo: Isla, azul: Vestuario Norte,
+     verde: Paleta, amarillo: Kiosco) y sigue en el orden de `lugares`. `etapaIdx` = número de etapa (0..7). */
   J.lugarDe = function (equipoId, etapaIdx) {
     const t = Math.max(0, J.equipos.findIndex(e => e.id === equipoId));
     const n = J.lugares.length;
