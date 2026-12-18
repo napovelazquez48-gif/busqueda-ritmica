@@ -361,7 +361,25 @@
     return "";
   }
 
+  /* Pantalla de carga con un chiste, antes de mostrar cada pista */
+  function vistaCarga() {
+    const seg = J.segundosCarga || 5, ch = J.chistes || [];
+    const t = Math.max(0, J.equipos.findIndex(x => x.id === S.equipoId));
+    const chiste = ch.length ? ch[(etapaActual().grupo + t * 3) % ch.length] : "";
+    if (!ui.cargaTimer) {
+      ui.cargaTimer = setTimeout(() => { ui.cargaTimer = null; ui.pistaVista = S.etapa; render(); window.scrollTo(0, 0); }, seg * 1000);
+    }
+    return `
+    <div class="carga">
+      <div class="logo-badge pulso"><img src="logo.png" alt="Ciudad Rítmica"></div>
+      <h2>Buscando el próximo lugar…</h2>
+      <div class="barra"><i style="animation-duration:${seg}s"></i></div>
+      ${chiste ? `<p class="chiste">${esc(chiste)}</p>` : ""}
+    </div>`;
+  }
+
   function vistaJuego() {
+    if (S.fase === "pista" && ui.pistaVista !== S.etapa) return vistaCarga();
     const e = etapaActual();
     const res = S.resultados[S.etapa];
     let cuerpo;

@@ -150,6 +150,24 @@ window.JUEGO = {
     ]
   },
 
+  /* Chistes de la pantalla de carga que aparece antes de cada pista (se pueden cambiar, sacar o agregar). */
+  segundosCarga: 5,
+  chistes: [
+    "Esperando que cargue la app, y que estiren los pies 🦶",
+    "Cargando… mientras alguien busca su aro, que seguro estaba en el otro bolso",
+    "Cargando… la cinta se está desenredando, ténganos paciencia",
+    "Esperando que cargue, tan estirada como una spagat 🤸‍♀️",
+    "Cargando… más lento que una profe diciendo \"cinco minutitos más\"",
+    "Esperando la próxima pista, y que alguien se acuerde de cerrar los lockers",
+    "Cargando… la pelota está rebotando por el camino, ya llega",
+    "Cargando… calentando los giros para que no se maree la pista",
+    "Esperando que cargue, mientras se hace el moño perfecto",
+    "Cargando… la soga se ató sola, estamos desatándola",
+    "Un segundito: las mazas están haciendo equilibrio con la conexión",
+    "Esperando la pista… ¡aprovechen para estirar los pies y sonreír para el jurado!"
+  ],
+
+
   mensajeFinal: "¡Corran a mostrarle este resultado a la profe!",
 
   /* Supabase (opcional): fotos que las profes aprueban + ranking en vivo.
