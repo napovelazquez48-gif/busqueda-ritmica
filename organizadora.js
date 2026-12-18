@@ -17,7 +17,27 @@
   });
 
   const base = $("base");
-  base.value = new URL("index.html", location.href).href;
+  /* Dirección que va dentro de los QR: la de contenido.js (urlJuego), la que se guardó en este navegador,
+     o la de esta misma página. */
+  let guardada = ""; try { guardada = localStorage.getItem("urlJuego") || ""; } catch (e) {}
+  base.value = J.urlJuego || guardada || new URL("./", location.href).href;
+
+  /* Deja la dirección lista para un QR: con https://, sin ?consulta, terminada en / o .html */
+  function urlLimpia(txt) {
+    let u = String(txt || "").trim().replace(/[?#].*$/, "");
+    if (!u) return "";
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) u = "https://" + u.replace(/^\/+/, "");
+    if (!/\/$|\.html?$/i.test(u)) u += "/";
+    return u;
+  }
+  /* ¿Sirve para que otra gente la abra con su celular? */
+  function problemaUrl(u) {
+    let x; try { x = new URL(u); } catch (e) { return "Esa dirección no es válida."; }
+    if (!/^https?:$/.test(x.protocol)) return "La dirección tiene que empezar con https:// (ahora es de un archivo de tu compu, el celu no lo puede abrir).";
+    if (/^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|\[::1\])/i.test(x.hostname) || !x.hostname.includes("."))
+      return "Esa dirección es de TU compu (" + x.hostname + "), los celulares de las chicas no la pueden abrir. Pegá la dirección pública de la app (la de GitHub Pages).";
+    return "";
+  }
 
   function qrSvg(texto) {
     const q = qrcode(0, "M");
@@ -44,8 +64,13 @@
 
   /* ---- QR ---- */
   function pintarQR() {
-    const url = base.value.trim().replace(/\?.*$/, "");
-    $("qrs").innerHTML = J.equipos.map((e, t) => {
+    const url = urlLimpia(base.value);
+    const prob = url ? problemaUrl(url) : "Pegá arriba la dirección pública de la app.";
+    $("urlAviso").style.color = prob ? "#d62839" : "#1f9d55";
+    $("urlAviso").textContent = prob || "✅ Los QR van a abrir: " + url + "?qr=…";
+    $("imprimirQR").disabled = !!prob;
+    if (!prob) { try { localStorage.setItem("urlJuego", base.value.trim()); } catch (e) {} }
+    $("qrs").innerHTML = prob ? "" : J.equipos.map((e, t) => {
       const tarjetas = J.lugares.map(l => {
         const code = J.codigo(e.id, l.id);
         return `<div class="qr" style="--c:${e.color};--k:${e.ink}">
@@ -61,8 +86,8 @@
 
   /* ---- recorrido ---- */
   function pintarRuta() {
-    const n = J.etapas.length;
-    let h = `<tr><th>Equipo</th>${J.etapas.map((_, i) => `<th>Etapa ${i + 1}</th>`).join("")}</tr>`;
+    const n = J.lugares.length;
+    let h = `<tr><th>Equipo</th>${Array.from({ length: n }, (_, i) => `<th>Etapa ${i + 1}</th>`).join("")}</tr>`;
     J.equipos.forEach(e => {
       h += `<tr><th class="c" style="background:${e.color};color:${e.ink}">${e.animal} ${esc(e.nombre)}</th>` +
         Array.from({ length: n }, (_, i) => `<td>${esc(J.lugarDe(e.id, i).nombre)}</td>`).join("") + "</tr>";

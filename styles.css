@@ -197,3 +197,4 @@ details.instr li { margin-bottom: 4px; }
 /* Paleta del club: azul noche + celeste + blanco */
 body { background: linear-gradient(180deg, #e3f1fc 0, var(--bg) 260px); }
 .logo-badge { border-bottom: 4px solid #54ace4; }
+.consigna-img { max-height: 70vh; object-fit: contain; background: #eaf4fc; }

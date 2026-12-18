@@ -42,18 +42,20 @@
   }
 
   function tarjetaFoto(f) {
-    const e = J.etapas[f.etapa] || {};
     const eq = f.partidas || {};
+    const e = J.etapasDe(eq.color)[f.etapa] || {};
     return `<div class="card foto" data-id="${esc(f.id)}">
       <div class="quien"><span class="dot" style="background:${esc(colorDe(eq.color))}"></span>${esc(eq.nombre || "Equipo")}
-        <span class="estado ${esc(f.estado)}" style="margin-left:auto">${esc(f.estado)}</span></div>
-      <div class="muted">${esc(e.categoria || "Foto")} · etapa ${f.etapa + 1}</div>
+        <span class="estado ${esc(f.estado)}" style="margin-left:auto">${esc(f.estado)}${f.estado === "aprobada" && f.mult > 1 ? " ×" + f.mult : ""}</span></div>
+      <div class="muted">${esc(e.categoria || "Foto")} · etapa ${e.grupo != null ? e.grupo + 1 : "?"}</div>
       <p style="margin:6px 0 0"><b>Consigna:</b> ${esc(e.texto || "")}</p>
       <img data-path="${esc(f.path)}" alt="Foto del equipo" ${urls[f.path] ? `src="${esc(urls[f.path])}"` : ""}>
       <div class="row">
         <button class="bad" data-a="rechazada" data-id="${esc(f.id)}" ${f.estado === "rechazada" ? "disabled" : ""}>❌ No cumplido</button>
-        <button class="ok" data-a="aprobada" data-id="${esc(f.id)}" ${f.estado === "aprobada" ? "disabled" : ""}>✅ Cumplido</button>
+        <button class="ok" data-a="aprobada" data-m="1" data-id="${esc(f.id)}" ${f.estado === "aprobada" && (f.mult || 1) === 1 ? "disabled" : ""}>✅ Cumplido</button>
       </div>
+      ${(e.multi || []).length ? `<div class="row">${e.multi.map(m =>
+        `<button class="ok" data-a="aprobada" data-m="${m.x}" data-id="${esc(f.id)}" ${f.estado === "aprobada" && f.mult === m.x ? "disabled" : ""}>⭐ ${m.x === 2 ? "Doble" : "Triple"} (×${m.x}): ${esc(m.texto)}</button>`).join("")}</div>` : ""}
     </div>`;
   }
 
@@ -65,7 +67,7 @@
     if (tab === "ranking") {
       h = `<div class="card tabla"><table><tr><th>#</th><th>Equipo</th><th class="n">Etapa</th><th class="n">Puntos</th></tr>` +
         (rank.length ? rank.map((r, i) => `<tr><td>${i + 1}</td><td><span class="dot" style="background:${esc(colorDe(r.color))}"></span> ${esc(r.nombre)}${r.fotos_pend ? ` <small class="muted">⏳${r.fotos_pend}</small>` : ""}</td>
-          <td class="n">${r.fin ? "🏁" : (r.etapa + 1) + "/" + J.etapas.length}</td><td class="n"><b>${r.total}</b></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Todavía no hay equipos jugando.</td></tr>`) +
+          <td class="n">${r.fin ? "🏁" : J.etapaNum(r.color, r.etapa) + "/" + J.lugares.length}</td><td class="n"><b>${r.total}</b></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Todavía no hay equipos jugando.</td></tr>`) +
         `</table><p class="muted" style="margin:8px 0 0"><small>El bonus por tiempo se suma cuando el equipo termina.</small></p></div>`;
     } else {
       const lista = tab === "pendiente" ? pend.slice().reverse() : fotos.filter(f => f.estado !== "pendiente");
@@ -82,9 +84,9 @@
     $("borrar").textContent = confirmarBorrar ? "¿Seguro? Se borra TODO. Tocá de nuevo" : "🗑️ Borrar todo";
   }
 
-  async function revisar(id, estado) {
+  async function revisar(id, estado, mult) {
     ocupado = true;
-    try { await N.staff.revisar(await token(), id, estado); const f = fotos.find(x => x.id === id); if (f) f.estado = estado; }
+    try { await N.staff.revisar(await token(), id, estado, mult); const f = fotos.find(x => x.id === id); if (f) { f.estado = estado; f.mult = estado === "aprobada" ? (mult || 1) : 1; } }
     catch (e) { alert("No se pudo guardar: " + e.message); }
     ocupado = false; pintar(); cargar();
   }
@@ -102,7 +104,7 @@
   });
   document.addEventListener("click", ev => {
     const t = ev.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; pintar(); return; }
-    const a = ev.target.closest("[data-a]"); if (a) revisar(a.dataset.id, a.dataset.a);
+    const a = ev.target.closest("[data-a]"); if (a) revisar(a.dataset.id, a.dataset.a, +a.dataset.m || 1);
   });
   $("salir").addEventListener("click", salir);
   $("borrar").addEventListener("click", async () => {

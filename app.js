@@ -11,7 +11,7 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   const fmt = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
-  const N = J.etapas.length;
+  const NG = J.lugares.length;   // cantidad de etapas (una por lugar)
   const NUBE = window.NUBE || { activa: false };
 
   /* ---------------- estado (se guarda en el celu) ---------------- */
@@ -22,11 +22,12 @@
     intentos: 0, descartadas: [],
     resultados: [],                  // por etapa: {p, i (intentos usados), ok, salto, foto}
     partidaId: null,                 // identifica al equipo en la nube
+    fotoMult: {},                    // por etapa: 1, 2 o 3 (lo da la profe al aprobar)
     fotoEstado: {},                  // por etapa: local | sin_enviar | pendiente | aprobada | rechazada
     inicio: null, fin: null
   });
   function cargar() {
-    try { const r = localStorage.getItem(KEY); if (r) { const o = JSON.parse(r); if (o && o.v === 2) { o.fotoEstado = o.fotoEstado || {}; return o; } } } catch (e) {}
+    try { const r = localStorage.getItem(KEY); if (r) { const o = JSON.parse(r); if (o && o.v === 2) { o.fotoEstado = o.fotoEstado || {}; o.fotoMult = o.fotoMult || {}; return o; } } } catch (e) {}
     return vacio();
   }
   let S = cargar();
@@ -95,10 +96,12 @@
   }
 
   /* ---------------- lógica del juego ---------------- */
-  const etapaActual = () => J.etapas[S.etapa];
+  const unidades = () => J.etapasDe(S.equipoId);
+  const NU = () => unidades().length;      // consignas del equipo
+  const etapaActual = () => unidades()[S.etapa];
   /* Con la nube activa, una foto suma sólo cuando la profe la aprueba. */
   const cuentaFoto = i => !NUBE.activa || S.fotoEstado[i] === "aprobada";
-  const sumaPuntos = () => S.resultados.reduce((a, r, i) => a + (r ? (r.foto && !cuentaFoto(i) ? 0 : r.p) : 0), 0);
+  const sumaPuntos = () => S.resultados.reduce((a, r, i) => a + (r ? (r.foto ? (cuentaFoto(i) ? r.p * (NUBE.activa ? (S.fotoMult[i] || 1) : 1) : 0) : r.p) : 0), 0);
   const puntosSinFotos = () => S.resultados.reduce((a, r) => a + (r && !r.foto ? r.p : 0), 0);
   const fotosEn = est => S.resultados.reduce((a, r, i) => a + (r && r.foto && est.includes(S.fotoEstado[i]) ? 1 : 0), 0);
   function uuid() {
@@ -119,7 +122,7 @@
       const f = S.paso === "fin" ? calcularFinal() : { bonus: 0 };
       await NUBE.guardarPartida({
         id: S.partidaId, color: S.equipoId, nombre: S.nombre,
-        etapa: S.paso === "fin" ? N : S.etapa, puntos: puntosSinFotos(), bonus: f.bonus, puntosFoto: J.puntos.foto,
+        etapa: S.paso === "fin" ? NU() : S.etapa, puntos: puntosSinFotos(), bonus: f.bonus, puntosFoto: J.puntos.foto,
         inicio: new Date(S.inicio).toISOString(), fin: S.fin ? new Date(S.fin).toISOString() : null
       });
       for (const k of Object.keys(S.fotoEstado)) {
@@ -130,8 +133,8 @@
       }
       const est = await NUBE.estadoFotos(S.partidaId);
       (est || []).forEach(e => {
-        const cur = S.fotoEstado[e.etapa];
-        if (cur && cur !== "sin_enviar" && cur !== e.estado) { S.fotoEstado[e.etapa] = e.estado; cambio = true; }
+        const cur = S.fotoEstado[e.etapa], m = e.estado === "aprobada" ? (e.mult || 1) : 1;
+        if (cur && cur !== "sin_enviar" && (cur !== e.estado || (S.fotoMult[e.etapa] || 1) !== m)) { S.fotoEstado[e.etapa] = e.estado; S.fotoMult[e.etapa] = m; cambio = true; }
       });
       ui.nube = "ok";
       if (cambio) guardar();
@@ -160,7 +163,7 @@
     ui.reto = null; guardar(); render(); sync();
   }
   function avanzar() {
-    if (S.etapa + 1 >= N) { S.fin = Date.now(); S.paso = "fin"; }
+    if (S.etapa + 1 >= NU()) { S.fin = Date.now(); S.paso = "fin"; }
     else { S.etapa++; S.fase = "reto"; S.intentos = 0; S.descartadas = []; }
     ui.malMsg = ""; ui.reto = null; guardar(); render(); sync();
     window.scrollTo(0, 0);
@@ -179,8 +182,9 @@
     const eq = J.equipos.find(x => x.id.toUpperCase() === color);
     if (!eq) { aviso("Ese código no es de este juego 🤔", "error"); return; }
     if (eq.id !== S.equipoId) { aviso(`Ese QR es del equipo ${eq.nombre} ${eq.animal}. ¡Busquen el de su color!`, "error"); return; }
-    const esperado = J.codigo(S.equipoId, J.lugarDe(S.equipoId, S.etapa).id);
-    for (let i = 0; i < S.etapa; i++) {
+    const grupo = etapaActual().grupo;
+    const esperado = J.codigo(S.equipoId, J.lugarDe(S.equipoId, grupo).id);
+    for (let i = 0; i < grupo; i++) {
       if (J.codigo(S.equipoId, J.lugarDe(S.equipoId, i).id) === code) { aviso("Ese QR ya lo escanearon ✅ Vayan por el que sigue.", "error"); return; }
     }
     if (S.fase !== "pista") {
@@ -188,7 +192,7 @@
     }
     if (code !== esperado) { aviso("Ese QR no es el que sigue. Relean la pista 🔎", "error"); return; }
     beep(880, 0.25);
-    const ultimo = S.etapa + 1 >= N;
+    const ultimo = S.etapa + 1 >= NU();
     avanzar();
     aviso(ultimo ? "¡Encontraron todos los QR! 🎉" : "¡QR correcto! ✅ Nueva consigna", "ok");
   }
@@ -329,11 +333,12 @@
 
   function cabecera() {
     const eq = J.equipo(S.equipoId);
-    const pasos = J.etapas.map((_, i) => `<i class="${i < S.etapa || (i === S.etapa && S.fase === "pista") ? "hecho" : i === S.etapa ? "actual" : ""}"></i>`).join("");
+    const u = etapaActual(), g = u.grupo;
+    const pasos = Array.from({ length: NG }, (_, i) => `<i class="${i < g || (i === g && S.fase === "pista") ? "hecho" : i === g ? "actual" : ""}"></i>`).join("");
     return `
     <header class="top">
       <span class="animal">${eq.animal}</span>
-      <div class="tn"><b>${esc(S.nombre)}</b><small>Etapa ${S.etapa + 1} de ${N}</small></div>
+      <div class="tn"><b>${esc(S.nombre)}</b><small>Etapa ${g + 1} de ${NG}${u.de > 1 ? ` · consigna ${u.pos}/${u.de}` : ""}</small></div>
       <div class="reloj" id="reloj">${fmt(Date.now() - S.inicio)}</div>
     </header>
     <div class="pasos" aria-hidden="true">${pasos}</div>
@@ -352,7 +357,7 @@
 
   function respuestaCorrecta(e) {
     if (e.tipo === "opcion") return e.opciones[e.correcta];
-    if (e.tipo === "texto") return e.respuestas[0];
+    if (e.tipo === "texto") return e.mostrar || (e.respuestas && e.respuestas[0]) || "";
     return "";
   }
 
@@ -377,7 +382,7 @@
       <span class="chip">${esc(e.categoria || "Consigna")}</span>${e.ejemplo ? '<span class="chip ejemplo">EJEMPLO</span>' : ""}
       ${"speechSynthesis" in window ? `<button class="btn small ghost leer" data-a="leer" aria-label="Leer en voz alta">🔊</button>` : ""}
       <p class="consigna">${esc(e.texto)}</p>
-      ${e.imagen ? `<img class="consigna-img" src="${esc(e.imagen)}" alt="">` : ""}`;
+      ${e.imagen ? `<img class="consigna-img" src="${esc(e.imagen)}" alt="" onerror="this.outerHTML='<p class=&quot;muted&quot;>(Todavía falta cargar la foto de esta consigna)</p>'">` : ""}`;
     const mal = ui.malMsg ? `<div class="mal-msg">${esc(ui.malMsg)}</div>` : "";
     let inter = "";
     if (e.tipo === "opcion") {
@@ -428,23 +433,23 @@
       <h2>${titulo}</h2>
       <div class="pts">${r.foto && NUBE.activa ? `⏳ +${r.p} cuando la profe apruebe la foto` : `+${r.p} puntos`}</div>
       ${extra}
-      <button class="btn team" data-a="seguir">Ver dónde está el QR →</button>
+      ${e.imagenCompleta ? `<img class="consigna-img" src="${esc(e.imagenCompleta)}" alt="Foto completa" onerror="this.remove()">` : ""}
+      <button class="btn team" data-a="seguir">${e.qr ? "Ver dónde está el QR →" : "Siguiente consigna →"}</button>
     </div>`;
   }
 
   function vistaPista() {
     const eq = J.equipo(S.equipoId);
-    const lug = J.lugarDe(S.equipoId, S.etapa);
-    const ejemplo = J.codigo(S.equipoId, lug.id);
+    const lug = J.lugarDe(S.equipoId, etapaActual().grupo);
     const enc = S.integrantes.find(x => x.enc);
     return `
     <div class="card pista team-edge">
-      <div class="qr-aviso"><span class="em">📍</span><span>${S.etapa + 1 >= N ? "¡El último QR! " : ""}Busquen el QR <u>${esc(eq.nombre.toLowerCase())}</u> ${eq.animal}</span></div>
+      <div class="qr-aviso"><span class="em">📍</span><span>${S.etapa + 1 >= NU() ? "¡El último QR! " : ""}Busquen el QR <u>${esc(eq.nombre.toLowerCase())}</u> ${eq.animal}</span></div>
       <p class="lugar">${esc(lug.pista)}</p>
       <p class="muted">Cuando lo encuentren, escanéenlo con la cámara del celular.</p>
       <div class="manual">
         <label class="campo" for="codigoManual" style="margin-top:0">¿No se abre? Escriban el código que está abajo del QR</label>
-        <input id="codigoManual" type="text" autocomplete="off" autocapitalize="characters" placeholder="Ej: ${esc(ejemplo)}" data-enter="codigo">
+        <input id="codigoManual" type="text" autocomplete="off" autocapitalize="characters" placeholder="Código del QR" data-enter="codigo">
         <div style="margin-top:10px"><button class="btn ghost" data-a="codigo">Probar código</button></div>
       </div>
     </div>
@@ -465,7 +470,7 @@
 
   function vistaFin() {
     const eq = J.equipo(S.equipoId), f = calcularFinal();
-    const fotos = J.etapas.map((e, i) => ({ e, i })).filter(x => x.e.tipo === "foto" && ui.fotos[x.i] && S.resultados[x.i] && S.resultados[x.i].ok);
+    const fotos = unidades().map((e, i) => ({ e, i })).filter(x => x.e.tipo === "foto" && ui.fotos[x.i] && S.resultados[x.i] && S.resultados[x.i].ok);
     return `
     <div class="hero" style="padding-top:22px">
       <div class="logo-badge chico"><img src="logo.png" alt="Ciudad Rítmica"></div>
@@ -550,7 +555,7 @@
       S.integrantes = d.miembros.map(x => ({ n: x.n, cat: x.cat, enc: !!x.enc }));
       S.paso = "reglas"; guardar(); render(); window.scrollTo(0, 0);
     },
-    empezar() { S.paso = "juego"; S.partidaId = uuid(); S.fotoEstado = {}; S.inicio = Date.now(); S.etapa = 0; S.fase = "reto"; S.intentos = 0; S.descartadas = []; S.resultados = []; guardar(); render(); window.scrollTo(0, 0); sync(); },
+    empezar() { S.paso = "juego"; S.partidaId = uuid(); S.fotoEstado = {}; S.fotoMult = {}; S.inicio = Date.now(); S.etapa = 0; S.fase = "reto"; S.intentos = 0; S.descartadas = []; S.resultados = []; guardar(); render(); window.scrollTo(0, 0); sync(); },
 
     opcion(b) {
       if (S.resultados[S.etapa]) return;
@@ -562,7 +567,10 @@
       if (S.resultados[S.etapa]) return;
       const inp = document.getElementById("inRespuesta"), v = norm(inp ? inp.value : "");
       if (!v) { aviso("Escriban una respuesta primero ✍️", "error"); return; }
-      const ok = etapaActual().respuestas.some(r => { const a = norm(r); return v === a || (" " + v + " ").includes(" " + a + " "); });
+      const e = etapaActual();
+      const ok = e.requiere
+        ? e.requiere.every(alts => alts.some(a => v.includes(norm(a))))
+        : e.respuestas.some(r => { const a = norm(r); return v === a || (" " + v + " ").includes(" " + a + " "); });
       responder(ok);
     },
     cuenta() { iniciarReto(etapaActual().segundos); },
@@ -571,7 +579,7 @@
     foto() { const i = document.getElementById("fotoInput"); if (i) { i.value = ""; i.click(); } },
     fotoOk() { cerrarEtapa(J.puntos.foto, 1, true, { foto: true }); S.fotoEstado[S.etapa] = NUBE.activa ? "sin_enviar" : "local"; guardar(); render(); sync(); },
     fotoSaltar() { cerrarEtapa(0, 1, false, { salto: true }); render(); sync(); },
-    seguir() { S.fase = "pista"; guardar(); render(); window.scrollTo(0, 0); },
+    seguir() { if (etapaActual().qr) { S.fase = "pista"; guardar(); render(); window.scrollTo(0, 0); } else avanzar(); },
     leer() {
       const e = etapaActual();
       leerEnVoz(e.texto + (e.opciones ? ". Opciones: " + e.opciones.join(". ") : ""));

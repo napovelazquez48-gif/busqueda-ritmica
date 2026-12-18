@@ -1,7 +1,7 @@
 -- =====================================================================
 --  Búsqueda del tesoro · Supabase
 --  Pegar TODO esto en Supabase → SQL Editor → New query → Run.
---  Antes de correrlo: cambiar el email de la línea marcada con  ◄◄◄
+--  El email de las profes ya está cargado (línea marcada con  ◄◄◄).
 --  (es el usuario de las profes que creaste en Authentication → Users).
 -- =====================================================================
 
@@ -27,8 +27,10 @@ create table if not exists public.fotos (
   estado      text not null default 'pendiente' check (estado in ('pendiente','aprobada','rechazada')),
   creada      timestamptz not null default now(),
   revisada    timestamptz,
+  mult        int  not null default 1 check (mult between 1 and 3),   -- 1 = normal, 2 = doble, 3 = triple
   unique (partida_id, etapa)
 );
+alter table public.fotos add column if not exists mult int not null default 1 check (mult between 1 and 3);
 
 -- Quiénes son "profes" (pueden ver y aprobar fotos)
 create table if not exists public.staff (
@@ -91,13 +93,14 @@ begin
   end if;
   insert into public.fotos (partida_id, etapa, path) values (p_partida, p_etapa, p_path)
   on conflict (partida_id, etapa) do update
-    set path = excluded.path, estado = 'pendiente', revisada = null
+    set path = excluded.path, estado = 'pendiente', revisada = null, mult = 1
     where public.fotos.estado <> 'aprobada';
 end $$;
 
-create or replace function public.estado_fotos(p_partida uuid)
-returns table (etapa int, estado text) language sql security definer stable set search_path = public as $$
-  select f.etapa, f.estado from public.fotos f where f.partida_id = p_partida;
+drop function if exists public.estado_fotos(uuid);
+create function public.estado_fotos(p_partida uuid)
+returns table (etapa int, estado text, mult int) language sql security definer stable set search_path = public as $$
+  select f.etapa, f.estado, f.mult from public.fotos f where f.partida_id = p_partida;
 $$;
 
 revoke all on function public.guardar_partida(uuid,text,text,int,int,int,int,timestamptz,timestamptz) from public;
@@ -113,7 +116,7 @@ select
   p.id, p.color, p.nombre, p.etapa, p.inicio, p.fin, p.puntos, p.bonus,
   (count(f.id) filter (where f.estado = 'aprobada'))::int as fotos_ok,
   (count(f.id) filter (where f.estado = 'pendiente'))::int as fotos_pend,
-  (p.puntos + p.bonus + p.puntos_foto * (count(f.id) filter (where f.estado = 'aprobada')))::int as total
+  (p.puntos + p.bonus + p.puntos_foto * coalesce(sum(f.mult) filter (where f.estado = 'aprobada'), 0))::int as total
 from public.partidas p
 left join public.fotos f on f.partida_id = p.id
 group by p.id;
@@ -134,5 +137,5 @@ create policy fotos_borrar on storage.objects for delete to authenticated using 
 
 -- ---------- Dar permiso de profe al usuario ----------
 insert into public.staff (user_id)
-select id from auth.users where email = 'CAMBIAR@correo.com'     -- ◄◄◄ poné acá el email del usuario de las profes
+select id from auth.users where email = 'ciudadritmica@gmail.com'     -- ◄◄◄ poné acá el email del usuario de las profes
 on conflict do nothing;

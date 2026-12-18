@@ -53,14 +53,14 @@
   const staff = {
     login: (email, password) => req("/auth/v1/token?grant_type=password", { method: "POST", json: { email, password } }),
     refrescar: refresh_token => req("/auth/v1/token?grant_type=refresh_token", { method: "POST", json: { refresh_token } }),
-    fotos: token => req("/rest/v1/fotos?select=id,partida_id,etapa,path,estado,creada,revisada,partidas(nombre,color)&order=creada.desc", { token }),
+    fotos: token => req("/rest/v1/fotos?select=id,partida_id,etapa,path,estado,mult,creada,revisada,partidas(nombre,color)&order=creada.desc", { token }),
     async firmar(token, path) {
       const r = await req("/storage/v1/object/sign/fotos/" + path.split("/").map(encodeURIComponent).join("/"), { method: "POST", token, json: { expiresIn: 3600 } });
       const u = r && (r.signedURL || r.signedUrl);
       return /^https?:/.test(u) ? u : base + "/storage/v1" + u;
     },
-    revisar: (token, id, estado) => req("/rest/v1/fotos?id=eq." + encodeURIComponent(id), {
-      method: "PATCH", token, json: { estado, revisada: new Date().toISOString() }, headers: { Prefer: "return=minimal" } }),
+    revisar: (token, id, estado, mult) => req("/rest/v1/fotos?id=eq." + encodeURIComponent(id), {
+      method: "PATCH", token, json: { estado, mult: estado === "aprobada" ? (mult || 1) : 1, revisada: new Date().toISOString() }, headers: { Prefer: "return=minimal" } }),
     async borrarTodo(token) {
       const fotos = await staff.fotos(token);
       const paths = (fotos || []).map(f => f.path);

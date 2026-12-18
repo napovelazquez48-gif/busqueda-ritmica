@@ -8,6 +8,44 @@
    REGLA IMPORTANTE: tiene que haber la misma cantidad de `etapas`
    que de `lugares` (cada etapa termina en un QR escondido en un lugar).
    ===================================================================== */
+/* ---- atajos para escribir las consignas (no tocar) ---- */
+const op = (categoria, texto, opciones, correcta, extra) => {
+  const i = opciones.indexOf(correcta);
+  if (i < 0) throw new Error("La respuesta correcta no está en las opciones: " + texto);
+  return Object.assign({ tipo: "opcion", categoria, texto, opciones, correcta: i }, extra || {});
+};
+const foto = (categoria, texto) => ({ tipo: "foto", categoria, texto });
+
+/* Consignas iguales para todos los equipos */
+const GRUPOS = { tipo: "texto", categoria: "🎀 Gimnasia",
+  texto: "¿Cuántos y cuáles son los grupos de dificultades corporales de la gimnasia rítmica? Escriban cuántos son y cuáles.",
+  requiere: [["3", "tres"], ["giro"], ["salto"], ["equilibrio"]], mostrar: "Son 3: giros, saltos y equilibrios" };
+/* `multi`: multiplicadores que las profes pueden dar al aprobar la foto (botones extra en su panel) */
+const FOTO_EQUILIBRIO = Object.assign(foto("📸 Foto",
+  "¡Foto! Tienen que mandar una foto de TODAS haciendo un equilibrio de gimnasia. (Si salen todas en la foto vale doble. Si cada una hace un equilibrio diferente, vale triple.)"),
+  { multi: [{ x: 2, texto: "Salen todas" }, { x: 3, texto: "Todas, equilibrios distintos" }] });
+const FOTO_RANDOM = Object.assign(foto("📸 Desafío",
+  "DESAFÍO: ¡Sáquense una foto con 3 personas random! (Si una es un bebé, vale doble.)"),
+  { multi: [{ x: 2, texto: "Hay un bebé" }] });
+const FOTO_CHIQUITA = foto("📸 Desafío",
+  "DESAFÍO: ¡Manden una foto de la más chiquita del grupo haciendo una cara loca!");
+const FOTO_ESQUEMA = foto("📸 Desafío",
+  "DESAFÍO: Representen con SOLO UNA foto un esquema de este año (puede ser por la idea guía, la música, algo característico de algún esquema). Tengan en cuenta: ¡tiene que ser MUY claro para que las profes lo adivinemos! Si no, no suman puntos. (Por ejemplo: si alguna tuviera un esquema de Michael Jackson, una pose característica de él.)");
+const FOTO_FIGURA = foto("📸 Desafío",
+  "DESAFÍO: ¡Hagan entre todas una FIGURA (por ejemplo: un número, una letra, una pirámide) y sáquenle una foto! La creatividad suma puntos.");
+const GALA = [
+  op("✨ Gala 2024", "¿Cuál fue la temática de la gala 2024?", ["Shrek", "Los elementos", "Peter Pan", "Hércules"], "Peter Pan"),
+  op("✨ Gala 2024", "¿Quién era Peter Pan?", ["Ksuya", "Sonia", "Guille C.", "Gzenya"], "Sonia"),
+  op("✨ Gala 2024", "¿Y quién fue Campanita?", ["Cande", "Guille C.", "Fiore", "Agus R."], "Guille C."),
+  op("✨ Gala 2024", "¿Cuál fue el regalo?", ["Toalla", "Cuadernos", "Bolsas para punteras", "Vinchas de skincare"], "Vinchas de skincare")
+];
+const APARATOS = ["Mazas", "Soga", "Aro", "Cinta"];
+/* Fotos de las mallas: fotos/malla-<equipo>.jpg = el pedacito para adivinar,
+   fotos/malla-<equipo>-completa.jpg = la foto entera que se muestra al terminar la consigna. */
+const malla = (equipo, opciones, correcta) =>
+  op("👗 ¿De quién es esta malla?", "¿De quién es esta malla? Miren bien este pedacito 🔍", opciones, correcta,
+     { imagen: "fotos/malla-" + equipo + ".jpg", imagenCompleta: "fotos/malla-" + equipo + "-completa.jpg" });
+
 window.JUEGO = {
   titulo: "Búsqueda del tesoro",
   subtitulo: "Rítmica · Club Ciudad",
@@ -34,53 +72,83 @@ window.JUEGO = {
   /* Lugares del club donde se esconden los QR (en cada lugar va un QR de cada color).
      `pista` es lo que ve el equipo en la app para saber adónde ir. */
   lugares: [
-    { id: "L1", nombre: "Entrada / recepción",  pista: "Ahí donde todas pasan primero antes de empezar el día. ¡Buscá cerca de la puerta!" },
-    { id: "L2", nombre: "Gimnasio principal",   pista: "Es el lugar donde brillan los aparatos y se escuchan las músicas. Fijate cerca de los espejos." },
-    { id: "L3", nombre: "Vestuarios",           pista: "Acá se cambian las mallas antes de salir a competir. Buscá donde cuelgan los bolsos." },
-    { id: "L4", nombre: "Patio",                pista: "Se respira aire libre y a veces se hace entrada en calor. Miren cerca de los bancos." },
-    { id: "L5", nombre: "Pared de trofeos",     pista: "Donde brillan las copas y medallas de todas las gimnastas. ¡Busquen entre los premios!" },
-    { id: "L6", nombre: "Buffet / cantina",     pista: "Después del esfuerzo, acá se recupera energía. Miren por el mostrador." },
-    { id: "L7", nombre: "Escaleras",            pista: "Se suben y se bajan, y a veces se cuentan los escalones. Miren con atención en los costados." },
-    { id: "L8", nombre: "Punto de encuentro",   pista: "El último QR está donde empezó todo el juego, con la profe esperándolas. ¡Corran!" }
+    { id: "L1", nombre: "Isla",              pista: "ISLA: ¡donde se hacen los fogones en los campamentos!" },
+    { id: "L2", nombre: "Monti",             pista: "MONTI: el lugar en el que más les gusta entrenar!!! (Sobre todo al trío open). ¡Ojo con las arañas!!!!" },
+    { id: "L3", nombre: "Vestuario Norte",   pista: "VESTUARIO NORTE: nos vamos a la pile oh oh oh oh oh. ¡Cámbiense primero!!!!" },
+    { id: "L4", nombre: "Perro",             pista: "PERRO: punto de encuentro muni. Capaz se cruzan algún profe en las escaleras 🐶" },
+    { id: "L5", nombre: "Paleta",            pista: "PALETA: hace poco se hizo un mundial en el club, ¿de qué deporte?" },
+    { id: "L6", nombre: "Gim 4",             pista: "GIM 4: ¡cierren los lockers!!!! ¡Guarden los aros!!! ¡Estiren los pies!!!!" },
+    { id: "L7", nombre: "Kiosco",            pista: "KIOSCO: no trajeron agua, se quedaron sin, no merendaron, SIIII, ¡PUEDEN IR A COMPRAR!!!!" },
+    { id: "L8", nombre: "Playón de básquet", pista: "PLAYÓN DE BÁSQUET: el deporte que nos saca el gimnasio los miércoles, no solo tienen cancha adentro." }
   ],
 
-  /* Etapas: se resuelven en este orden. Tipos:
-       opcion → pregunta de opción múltiple      { texto, opciones:[...], correcta:<índice desde 0> }
-       texto  → respuesta escrita                { texto, respuestas:["cinta","la cinta"] }
-       foto   → tienen que sacar una foto        { texto }
-       reto   → desafío físico                   { texto, segundos? }  (con `segundos` aparece un cronómetro)
-     Opcional en todas: categoria (texto corto), imagen ("fotos/gala2024.jpg"), ejemplo:true (muestra la etiqueta EJEMPLO). */
-  etapas: [
-    { tipo: "opcion", categoria: "🎀 Gimnasia",
-      texto: "¿Cuántos aparatos distintos hay en la gimnasia rítmica?",
-      opciones: ["3", "4", "5", "6"], correcta: 2 },
-
-    { tipo: "foto", categoria: "📸 Foto del año",
-      texto: "¡Foto de equipo! Hagan todas juntas una figura con los brazos (como una flor o una ola) y sáquense una foto." },
-
-    { tipo: "opcion", categoria: "👩‍🏫 Las profes", ejemplo: true,
-      texto: "[EJEMPLO] ¿Cuál de las profes siempre llega con mate? (Reemplazar por una pregunta real del club)",
-      opciones: ["Profe 1", "Profe 2", "Profe 3", "Todas"], correcta: 3 },
-
-    { tipo: "reto", categoria: "⏱️ Reto",
-      texto: "Todas juntas, en equilibrio sobre una pierna. ¡Que no se baje nadie hasta que termine el tiempo!",
-      segundos: 10 },
-
-    { tipo: "opcion", categoria: "✈️ Viajes", ejemplo: true,
-      texto: "[EJEMPLO] ¿A qué ciudad viajó el club para el último torneo? (Reemplazar por una pregunta real)",
-      opciones: ["Ciudad A", "Ciudad B", "Ciudad C", "Ciudad D"], correcta: 0 },
-
-    { tipo: "opcion", categoria: "✨ Galas anteriores", ejemplo: true,
-      texto: "[EJEMPLO] ¿Cuál fue la temática de la gala del año pasado? (Se puede agregar una foto con `imagen`)",
-      opciones: ["Tema 1", "Tema 2", "Tema 3", "Tema 4"], correcta: 1 },
-
-    { tipo: "texto", categoria: "🏆 Torneos",
-      texto: "Tiene un palito y una tira de tela larguísima que vuela mientras bailan. ¿Qué aparato es?",
-      respuestas: ["cinta", "la cinta"] },
-
-    { tipo: "reto", categoria: "🎭 Mímica",
-      texto: "Una de ustedes hace un elemento de gimnasia SIN hablar y las demás tienen que adivinar cuál es. ¡Después, todas lo repiten juntas!" }
-  ],
+  /* Etapas: cada equipo tiene las suyas. Cada ETAPA termina en un QR escondido en un lugar
+     (8 etapas = 8 lugares) y puede tener varias consignas seguidas (por eso son listas dentro de listas).
+     Atajos:
+       op(categoria, texto, [opciones], "la correcta")   → pregunta de opción múltiple
+       foto(categoria, texto)                            → tienen que sacar una foto (la aprueban las profes)
+     También existen tipo "texto" ({texto, respuestas:[…]} o {texto, requiere:[[a,b],[c]]}) y tipo "reto"
+     ({texto, segundos?}). Opcional: imagen ("fotos/archivo.jpg"). */
+  etapasPorEquipo: {
+    rojo: [
+      [ op("🎀 Aparatos", "¿Cuál es el aparato favorito de Quimy?", APARATOS, "Aro"), FOTO_RANDOM ],
+      [ malla("rojo", ["GUILLE C.", "GUILLE T.", "ANA", "GLORIA DE MADAGASCAR", "MORE"], "GUILLE C.") ],
+      [ GRUPOS ],
+      [ FOTO_EQUILIBRIO ],
+      [ op("👧 De chicas", "¿Cuál era la actividad favorita de Cande cuando era chica?",
+           ["Jugar al fútbol en la playa", "Jugar water polo con ballenas", "Hacer gimnasia rítmica", "Remar con lobos marinos"], "Remar con lobos marinos"),
+        FOTO_CHIQUITA ],
+      GALA,
+      [ op("🎂 Los inicios", "¿A qué edad empezó gimnasia Azu?", ["4", "8", "12", "5"], "8"),
+        op("🎂 Los inicios", "¿Y en dónde?", ["River", "GEVP", "Ciudad", "Sport Club"], "Ciudad"),
+        FOTO_ESQUEMA ],
+      [ FOTO_FIGURA ]
+    ],
+    azul: [
+      [ op("🎀 Aparatos", "¿Cuál es el aparato favorito de Cande?", ["Aro", "Soga", "Pelota", "Cinta"], "Pelota"), FOTO_RANDOM ],
+      [ malla("azul", ["MICA", "CUARTETO AC2", "MORE", "ANA", "MORIA", "CASAN"], "ANA") ],
+      [ GRUPOS ],
+      [ FOTO_EQUILIBRIO ],
+      [ op("👧 De chicas", "¿Cuál era la actividad favorita de Azu cuando era chica?",
+           ["Jugar al vóley con Catriel (papá)", "Escuchar Anuel", "Ir a la pile del club", "Hacer gimnasia rítmica"], "Ir a la pile del club"),
+        op("🎀 Aparatos", "¿Cuál es el aparato favorito de Quimy?", APARATOS, "Aro"),
+        FOTO_CHIQUITA ],
+      GALA,
+      [ op("🎂 Los inicios", "¿A qué edad empezó gimnasia Quimy?", ["4", "8", "10", "5"], "10"),
+        op("🎂 Los inicios", "¿Y en dónde?", ["River", "GEVP", "Ciudad", "El Delta"], "River"),
+        FOTO_ESQUEMA ],
+      [ FOTO_FIGURA ]
+    ],
+    verde: [
+      [ op("🎀 Aparatos", "¿Cuál es el aparato favorito de Azu?", ["Mazas", "Pelota", "Aro", "Cinta"], "Aro"), FOTO_RANDOM ],
+      [ malla("verde", ["ANA", "MICA", "CANDE", "TRÍO AC4", "HÉRCULES"], "TRÍO AC4") ],
+      [ GRUPOS ],
+      [ FOTO_EQUILIBRIO ],
+      [ op("👧 De chicas", "¿Cuál era la actividad favorita de Quimy cuando era chica?",
+           ["Hacer gimnasia rítmica", "Mirar la tele", "Andar en kayak en el delta", "Jugar al fútbol"], "Andar en kayak en el delta"),
+        FOTO_CHIQUITA ],
+      GALA,
+      [ op("🎂 Los inicios", "¿A qué edad empezó gimnasia Cande?", ["5", "9", "3", "7"], "5"),
+        op("🎂 Los inicios", "¿Y en dónde?", ["En la playa", "Ferro", "Madryn", "Ciudad"], "Madryn"),
+        FOTO_ESQUEMA ],
+      [ FOTO_FIGURA ]
+    ],
+    amarillo: [
+      [ op("🎀 Aparatos", "¿Cuál es el aparato favorito de Azu?", ["Mazas", "Pelota", "Aro", "Soga"], "Aro"), FOTO_RANDOM ],
+      [ malla("amarillo", ["CANDE", "JUANA Y CAYE", "TRÍO OPEN", "GUILLE T.", "EL BURRO DE SHREK"], "JUANA Y CAYE") ],
+      [ GRUPOS ],
+      [ FOTO_EQUILIBRIO ],
+      [ op("👧 De chicas", "¿Cuál era la actividad favorita de Cande cuando era chica?",
+           ["Jugar al fútbol en la playa", "Remar con lobos marinos", "Jugar water polo con ballenas", "Hacer gimnasia rítmica"], "Remar con lobos marinos"),
+        op("🎀 Aparatos", "¿Cuál es el aparato favorito de Quimy?", APARATOS, "Aro"),
+        FOTO_CHIQUITA ],
+      GALA,
+      [ op("🎂 Los inicios", "¿A qué edad empezó gimnasia Cande?", ["5", "9", "3", "7"], "5"),
+        op("🎂 Los inicios", "¿Y en dónde?", ["CAEP", "GEVP", "Madryn", "Ciudad"], "Madryn"),
+        FOTO_ESQUEMA ],
+      [ FOTO_FIGURA ]
+    ]
+  },
 
   mensajeFinal: "¡Corran a mostrarle este resultado a la profe!",
 
@@ -92,23 +160,41 @@ window.JUEGO = {
   /* Con Supabase activo, muestra a todas el botón "Ver el ranking" (ranking.html). false = lo ocultan. */
   mostrarRanking: true,
 
+  /* Dirección pública donde está publicada la app (la que va dentro de los QR), por ejemplo
+     "https://tuusuario.github.io/busqueda-ritmica/". Si se deja vacía, la página de organizadoras
+     usa la dirección desde la que se abre (tiene que ser la pública, no la de tu compu). */
+  urlJuego: "https://napovelazquez48-gif.github.io/busqueda-ritmica/index.html",
+
   /* PIN para entrar a la página de organizadoras (organizadora.html). CAMBIARLO por uno propio.
      Es una barrera simple para que las chicas no entren; no es seguridad fuerte. */
-  pinOrganizadora: "7391"
+  pinOrganizadora: "1105"
 };
 
 /* ----- ayudas (no tocar) ----- */
 (function (J) {
   J.equipo = id => J.equipos.find(e => e.id === id);
-  /* Cada equipo arranca por un lugar distinto para no amontonarse. */
+  /* Lista plana de consignas de un equipo; cada una sabe a qué etapa (`grupo`) pertenece
+     y si al terminarla hay que ir a buscar un QR (`qr`, sólo la última de cada etapa). */
+  const cache = {};
+  J.etapasDe = function (equipoId) {
+    if (!cache[equipoId]) {
+      cache[equipoId] = (J.etapasPorEquipo[equipoId] || []).flatMap((g, gi) =>
+        g.map((u, i) => Object.assign({}, u, { grupo: gi, pos: i + 1, de: g.length, qr: i === g.length - 1 })));
+    }
+    return cache[equipoId];
+  };
+  /* Cada equipo arranca por un lugar distinto para no amontonarse. `etapaIdx` = número de etapa (0..7). */
   J.lugarDe = function (equipoId, etapaIdx) {
     const t = Math.max(0, J.equipos.findIndex(e => e.id === equipoId));
     const n = J.lugares.length;
     const salto = Math.floor(n / J.equipos.length) || 1;
     return J.lugares[(etapaIdx + t * salto) % n];
   };
+  /* "Etapa 3 de 8" a partir del índice de consigna que guarda la nube */
+  J.etapaNum = (equipoId, idx) => { const u = J.etapasDe(equipoId)[idx]; return u ? u.grupo + 1 : J.lugares.length; };
   J.codigo = (equipoId, lugarId) => (equipoId + "-" + lugarId).toUpperCase();
-  if (J.etapas.length !== J.lugares.length) {
-    console.warn("[Juego] etapas y lugares deberían ser la misma cantidad:", J.etapas.length, J.lugares.length);
-  }
+  J.equipos.forEach(e => {
+    const g = (J.etapasPorEquipo[e.id] || []).length;
+    if (g !== J.lugares.length) console.warn("[Juego] el equipo", e.id, "tiene", g, "etapas y hay", J.lugares.length, "lugares");
+  });
 })(window.JUEGO);

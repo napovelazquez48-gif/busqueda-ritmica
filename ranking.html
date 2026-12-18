@@ -39,7 +39,7 @@
       const r = await N.ranking();
       $("lista").innerHTML = r.length ? r.map((x, i) => `<div class="fila" style="--c:${esc(colorDe(x.color))}">
         <div class="pos">${medalla(i)}</div>
-        <div class="nom">${esc(x.nombre)}<small>${x.fin ? "🏁 terminó" : "etapa " + (x.etapa + 1) + " de " + J.etapas.length}${x.fotos_pend ? " · ⏳ " + x.fotos_pend + " foto en revisión" : ""}</small></div>
+        <div class="nom">${esc(x.nombre)}<small>${x.fin ? "🏁 terminó" : "etapa " + J.etapaNum(x.color, x.etapa) + " de " + J.lugares.length}${x.fotos_pend ? " · ⏳ " + x.fotos_pend + " foto en revisión" : ""}</small></div>
         <div class="pts">${x.total}</div></div>`).join("") : '<p class="vacio">Todavía no hay equipos jugando…</p>';
       $("sub").textContent = "Se actualiza solo · " + new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     } catch (e) { $("sub").textContent = "Sin conexión, reintentando…"; }
