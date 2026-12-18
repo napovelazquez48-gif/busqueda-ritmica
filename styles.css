@@ -180,3 +180,9 @@ input[type="text"]:focus { outline: 3px solid color-mix(in srgb, var(--brand) 35
 .pie a, .pie button.link { color: var(--muted); font: inherit; font-size: .9rem; background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 10px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- Instructivo de instalación ---------- */
+details.instr { background: #f8f1ff; border-radius: 14px; margin-bottom: 8px; padding: 0 14px; }
+details.instr summary { font-weight: 800; padding: 12px 0; cursor: pointer; }
+details.instr ol { margin: 0; padding: 0 0 12px 20px; }
+details.instr li { margin-bottom: 4px; }

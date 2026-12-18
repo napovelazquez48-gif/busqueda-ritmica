@@ -9,6 +9,9 @@
   :root { --ink:#2b1d3a; --muted:#6e6180; --line:#e8dcf5; --brand:#7b2cbf; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: ui-rounded, "SF Pro Rounded", Nunito, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fbf6ff; line-height:1.4; }
+  .gate { min-height: 100vh; display:flex; align-items:center; justify-content:center; padding: 16px; }
+  .gate form { width: 100%; max-width: 360px; }
+  .gate[hidden] { display:none; }
   main { max-width: 980px; margin: 0 auto; padding: 20px 16px 60px; }
   h1 { margin:0 0 4px; } h2 { margin: 0 0 8px; }
   .card { background:#fff; border-radius:18px; padding:18px; margin-bottom:18px; box-shadow:0 2px 0 var(--line); }
@@ -39,6 +42,24 @@
   .qr .txt { font: 800 1.1rem ui-monospace, Menlo, Consolas, monospace; padding: 4px 0; letter-spacing: .06em; }
   .qr .donde { font-size: .72rem; color:#8a8197; padding: 0 6px 8px; }
 
+  /* Panel de fotos */
+  input[type=email], input[type=password] { font:inherit; padding:10px 12px; border-radius:12px; border:2px solid var(--line); width:100%; max-width:560px; }
+  button.ghost { background:#fff; color:var(--brand); box-shadow: inset 0 0 0 2px var(--line); }
+  button.ok { background:#1f9d55; } button.bad { background:#d62839; } button[disabled] { opacity:.5; }
+  [hidden] { display:none !important; }
+  .tabs { display:flex; gap:8px; margin: 10px 0 14px; flex-wrap: wrap; }
+  .tabs button { flex:1; min-width: 140px; background:#fff; color:var(--ink); box-shadow: inset 0 0 0 2px var(--line); margin:0; }
+  .tabs button[aria-pressed="true"] { background: var(--brand); color:#fff; box-shadow:none; }
+  #lista { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items:start; }
+  #lista > .card { margin:0; border: 2px solid var(--line); box-shadow:none; padding: 14px; }
+  #lista > table, #lista > .tabla { grid-column: 1 / -1; }
+  .foto img { width:100%; border-radius:14px; display:block; margin: 8px 0 10px; background:#eee; min-height:120px; object-fit:contain; max-height:60vh; }
+  .quien { display:flex; align-items:center; gap:8px; font-weight:900; }
+  .dot { width:16px; height:16px; border-radius:50%; display:inline-block; border:2px solid rgba(0,0,0,.2); }
+  .row { display:flex; gap:10px; } .row > * { flex:1; margin:0; }
+  .estado { display:inline-block; padding:2px 10px; border-radius:99px; font-size:.8rem; font-weight:900; }
+  .estado.aprobada { background:#e8f8ee; color:#1f9d55; } .estado.rechazada { background:#ffe9ec; color:#d62839; } .estado.pendiente { background:#fff1c2; color:#8a5a00; }
+  .err { color:#d62839; font-weight:800; }
   @media (max-width: 640px) { .qrs { grid-template-columns: repeat(2, 1fr); } }
 
   /* Impresión: sólo la sección elegida */
@@ -60,18 +81,30 @@
 </style>
 </head>
 <body>
-<main>
+<div id="gate" class="gate">
+  <form id="gateForm" class="card" autocomplete="off">
+    <div style="font-size:3rem;text-align:center">🔒</div>
+    <h2 style="text-align:center">Solo organizadoras</h2>
+    <label for="pin">PIN</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••">
+    <p id="pinError" style="color:#d62839;font-weight:800;margin:6px 0 0"></p>
+    <button type="submit" style="width:100%;margin-top:12px">Entrar</button>
+    <p style="text-align:center;margin:10px 0 0"><a href="index.html" class="muted">← Volver al juego</a></p>
+  </form>
+</div>
+<main id="contenido" hidden>
   <div class="no-print">
     <h1>Organizadoras 🎀</h1>
     <p class="muted">Acá se imprimen las cartas del juego mezclador y los QR de cada equipo. Los equipos juegan desde <a href="index.html">la app</a>.</p>
+    <p><a class="btn ghost" href="ranking.html" target="_blank" rel="noopener">🏆 Ver el ranking (lo ven todas)</a></p>
 
     <div class="card">
       <h2>Cómo se arma el día del juego</h2>
       <ol class="pasos">
         <li><b>Imprimir</b> las cartas de animales y los QR (abajo).</li>
         <li><b>Esconder los QR</b>: en cada lugar va un QR de cada color. Cada tarjeta dice abajo (en gris) dónde va.</li>
-        <li><b>Mezclador:</b> reparten una carta por gimnasta (mezclando grandes y chiquitas). Sin hablar, cada una imita su animal hasta encontrar a las de su mismo animal: ¡ese es el equipo!</li>
-        <li>Cada equipo deja <b>una grande con el celular</b>, abre la app, elige su animal, carga el nombre y los integrantes, y empieza.</li>
+        <li><b>Mezclador:</b> reparten una carta por gimnasta (mezclando escuela y federadas). Sin hablar, cada una imita su animal hasta encontrar a las de su mismo animal: ¡ese es el equipo!</li>
+        <li>Cada equipo elige <b>una integrante que lleve el celular</b>, abre la app, elige su animal, carga el nombre y los integrantes, y empieza.</li>
         <li>Al final, cada celular muestra el puntaje del equipo (consignas + bonus por tiempo) y las fotos.</li>
       </ol>
       <label for="base">Dirección de la app (es la que va dentro de los QR)</label>
@@ -79,6 +112,33 @@
       <p class="muted"><small>Tiene que ser la dirección pública donde esté publicada la app (por ejemplo la de Netlify o GitHub Pages). Si estás probando en tu compu, los QR sólo van a andar en esa compu.</small></p>
     </div>
   </div>
+
+  <section class="card no-print" id="sec-fotos">
+    <h2>📸 Fotos para revisar</h2>
+    <p class="muted" style="margin-top:0">Las fotos que sacan los equipos llegan acá. Marcá si el reto está cumplido; los puntos se suman solos.</p>
+    <p id="noconf" class="muted" hidden><b>Falta conectar Supabase.</b> Pegá la Project URL y la anon key en <code>contenido.js</code> (sección <code>supabase</code>).</p>
+    <form id="login" autocomplete="on">
+      <p class="muted" style="margin:0">Para ver las fotos entrá con el usuario de las profes (el de Supabase). Es necesario porque las fotos son de menores.</p>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="clave">Contraseña</label>
+      <input id="clave" type="password" autocomplete="current-password" required>
+      <p class="err" id="loginErr"></p>
+      <button type="submit">Entrar</button>
+    </form>
+    <div id="panel" hidden>
+      <div class="tabs" role="tablist">
+        <button data-tab="pendiente" aria-pressed="true">⏳ Pendientes <span id="nPend"></span></button>
+        <button data-tab="revisadas" aria-pressed="false">✅ Revisadas</button>
+        <button data-tab="ranking" aria-pressed="false">🏆 Ranking</button>
+      </div>
+      <div id="lista"></div>
+      <hr style="border:0;border-top:2px dashed var(--line);margin:18px 0">
+      <p class="muted" style="margin:0 0 6px"><b>Al terminar el evento:</b> borrá todo de la nube (fotos de menores).</p>
+      <button class="ghost" id="borrar">🗑️ Borrar todo</button>
+      <button class="ghost" id="salir">Salir</button>
+    </div>
+  </section>
 
   <section class="card" id="sec-cartas">
     <div class="no-print">
@@ -109,6 +169,8 @@
 
 <script src="contenido.js"></script>
 <script src="qrcode.js"></script>
+<script src="nube.js"></script>
+<script src="profes.js"></script>
 <script src="organizadora.js"></script>
 </body>
 </html>

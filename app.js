@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const J = window.JUEGO;
-  const KEY = "busqueda-ritmica-estado-v1";
+  const KEY = "busqueda-ritmica-estado-v2";
   const $app = document.getElementById("app");
   const $toast = document.getElementById("toast");
 
@@ -12,18 +12,21 @@
   const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   const fmt = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
   const N = J.etapas.length;
+  const NUBE = window.NUBE || { activa: false };
 
   /* ---------------- estado (se guarda en el celu) ---------------- */
   const vacio = () => ({
-    v: 1, paso: "inicio",            // inicio | registro | reglas | juego | fin
-    equipoId: null, nombre: "", integrantes: [],   // {n, g (grande), enc (encargada del celu)}
+    v: 2, paso: "inicio",            // inicio | registro | reglas | juego | fin
+    equipoId: null, nombre: "", integrantes: [],   // {n, cat ("escuela"|"federada"), enc (lleva el celu)}
     etapa: 0, fase: "reto",          // reto | pista
     intentos: 0, descartadas: [],
-    resultados: [],                  // por etapa: {p, i (intentos usados), ok, salto}
+    resultados: [],                  // por etapa: {p, i (intentos usados), ok, salto, foto}
+    partidaId: null,                 // identifica al equipo en la nube
+    fotoEstado: {},                  // por etapa: local | sin_enviar | pendiente | aprobada | rechazada
     inicio: null, fin: null
   });
   function cargar() {
-    try { const r = localStorage.getItem(KEY); if (r) { const o = JSON.parse(r); if (o && o.v === 1) return o; } } catch (e) {}
+    try { const r = localStorage.getItem(KEY); if (r) { const o = JSON.parse(r); if (o && o.v === 2) { o.fotoEstado = o.fotoEstado || {}; return o; } } } catch (e) {}
     return vacio();
   }
   let S = cargar();
@@ -31,8 +34,8 @@
 
   /* Estado que no hace falta guardar */
   const ui = {
-    draft: { equipoId: null, nombre: "", miembros: [], nuevo: "", rol: "chiquita", error: "" },
-    malMsg: "", reto: null, timer: null, fotos: {}, confirmReset: false, audio: null
+    draft: { equipoId: null, nombre: "", miembros: [], nuevo: "", rol: "escuela", error: "" },
+    malMsg: "", qrHuerfano: null, instalar: null, reto: null, timer: null, fotos: {}, confirmReset: false, audio: null
   };
 
   /* ---------------- fotos (IndexedDB) ---------------- */
@@ -93,7 +96,53 @@
 
   /* ---------------- lógica del juego ---------------- */
   const etapaActual = () => J.etapas[S.etapa];
-  const sumaPuntos = () => S.resultados.reduce((a, r) => a + (r ? r.p : 0), 0);
+  /* Con la nube activa, una foto suma sólo cuando la profe la aprueba. */
+  const cuentaFoto = i => !NUBE.activa || S.fotoEstado[i] === "aprobada";
+  const sumaPuntos = () => S.resultados.reduce((a, r, i) => a + (r ? (r.foto && !cuentaFoto(i) ? 0 : r.p) : 0), 0);
+  const puntosSinFotos = () => S.resultados.reduce((a, r) => a + (r && !r.foto ? r.p : 0), 0);
+  const fotosEn = est => S.resultados.reduce((a, r, i) => a + (r && r.foto && est.includes(S.fotoEstado[i]) ? 1 : 0), 0);
+  function uuid() {
+    try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    const b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+  }
+
+  /* ---------------- nube (opcional) ---------------- */
+  let syncBusy = false, syncOtra = false;
+  async function sync() {
+    if (!NUBE.activa || !S.partidaId || !S.inicio) return;
+    if (syncBusy) { syncOtra = true; return; }
+    syncBusy = true;
+    const antes = ui.nube; let cambio = false;
+    try {
+      const f = S.paso === "fin" ? calcularFinal() : { bonus: 0 };
+      await NUBE.guardarPartida({
+        id: S.partidaId, color: S.equipoId, nombre: S.nombre,
+        etapa: S.paso === "fin" ? N : S.etapa, puntos: puntosSinFotos(), bonus: f.bonus, puntosFoto: J.puntos.foto,
+        inicio: new Date(S.inicio).toISOString(), fin: S.fin ? new Date(S.fin).toISOString() : null
+      });
+      for (const k of Object.keys(S.fotoEstado)) {
+        if (S.fotoEstado[k] === "sin_enviar" && ui.fotos[k]) {
+          await NUBE.subirFoto(S.partidaId, +k, ui.fotos[k]);
+          S.fotoEstado[k] = "pendiente"; cambio = true; guardar();
+        }
+      }
+      const est = await NUBE.estadoFotos(S.partidaId);
+      (est || []).forEach(e => {
+        const cur = S.fotoEstado[e.etapa];
+        if (cur && cur !== "sin_enviar" && cur !== e.estado) { S.fotoEstado[e.etapa] = e.estado; cambio = true; }
+      });
+      ui.nube = "ok";
+      if (cambio) guardar();
+    } catch (e) { ui.nube = "error"; }
+    finally {
+      syncBusy = false;
+      if (cambio && S.paso === "fin") render();
+      else if (cambio || antes !== ui.nube) pintarPuntos();
+      if (syncOtra) { syncOtra = false; setTimeout(sync, 400); }
+    }
+  }
 
   function cerrarEtapa(p, intentos, ok, extra) {
     S.resultados[S.etapa] = Object.assign({ p, i: intentos, ok }, extra || {});
@@ -108,12 +157,12 @@
       if (S.intentos >= 2) cerrarEtapa(0, 2, false);
       else { ui.malMsg = etapaActual().tipo === "reto" ? "No salió esta vez. ¡Tienen un intento más, a probar de nuevo!" : "Uy, esa no era. ¡Tienen un intento más!"; }
     }
-    ui.reto = null; guardar(); render();
+    ui.reto = null; guardar(); render(); sync();
   }
   function avanzar() {
     if (S.etapa + 1 >= N) { S.fin = Date.now(); S.paso = "fin"; }
     else { S.etapa++; S.fase = "reto"; S.intentos = 0; S.descartadas = []; }
-    ui.malMsg = ""; ui.reto = null; guardar(); render();
+    ui.malMsg = ""; ui.reto = null; guardar(); render(); sync();
     window.scrollTo(0, 0);
   }
 
@@ -121,7 +170,11 @@
   function procesarQR(raw) {
     const code = String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
     if (!code) { aviso("Escriban el código que dice abajo del QR", "error"); return; }
-    if (S.paso !== "juego") { aviso("Primero armen el equipo y toquen «¡Empezar!» 🙂", "error"); return; }
+    if (S.paso !== "juego") {
+      if (S.paso === "inicio") { ui.qrHuerfano = code; render(); }
+      else aviso("Primero terminen de armar el equipo y toquen «¡Empezar!» 🙂", "error");
+      return;
+    }
     const color = code.split("-")[0];
     const eq = J.equipos.find(x => x.id.toUpperCase() === color);
     if (!eq) { aviso("Ese código no es de este juego 🤔", "error"); return; }
@@ -158,24 +211,57 @@
   function reiniciarTodo() {
     clearInterval(ui.timer);
     S = vacio(); guardar(); ui.fotos = {}; ui.reto = null; ui.malMsg = ""; ui.confirmReset = false;
-    ui.draft = { equipoId: null, nombre: "", miembros: [], nuevo: "", rol: "chiquita", error: "" };
+    ui.draft = { equipoId: null, nombre: "", miembros: [], nuevo: "", rol: "escuela", error: "" };
     idb.vaciar().catch(() => {});
     render();
   }
 
   /* ---------------- vistas ---------------- */
   function vistaInicio() {
+    if (ui.qrHuerfano) return vistaQrHuerfano();
     return `
     <div class="hero">
       <div class="big">🎀🔍</div>
-      <h1>${esc(J.titulo)}</h1>
+      <h1>¡Bienvenidas!</h1>
+      <p style="font-weight:800;margin:0">${esc(J.titulo)}</p>
       <p class="muted">${esc(J.subtitulo)}</p>
     </div>
     <div class="card stack">
-      <p>Un celular por equipo. Resuelvan las consignas, encuentren los QR escondidos por el club y sumen puntos. ¡Cuenta también el tiempo!</p>
-      <button class="btn" data-a="irRegistro">Armar el equipo 🐾</button>
+      <h2>¿Cómo se juega?</h2>
+      <ul class="reglas">
+        <li><span class="em">🐾</span><span>Se arman los equipos con el juego de los animales.</span></li>
+        <li><span class="em">❓</span><span>La app les da una consigna: pregunta, foto o reto.</span></li>
+        <li><span class="em">📍</span><span>Al resolverla, les dice dónde buscar el <b>QR de su color</b>.</span></li>
+        <li><span class="em">⭐</span><span>Suman puntos, y si llegan rápido, ¡puntos extra!</span></li>
+      </ul>
+      <p class="muted" style="margin:0"><small>👭 Todo el equipo se mueve junto. <b>Un solo celular por equipo.</b></small></p>
     </div>
+    <div class="card" style="margin-top:14px">
+      <h2>📲 Tené la app en tu celu</h2>
+      <p class="muted" style="margin:0 0 10px"><small>Solo la persona que lleva el celular del equipo. Es opcional, pero queda como una app más.</small></p>
+      ${ui.instalar ? `<button class="btn team" data-a="instalar" style="margin-bottom:10px">⬇️ Instalar la app</button>` : ""}
+      <details class="instr">
+        <summary>🤖 Android (Chrome)</summary>
+        <ol><li>Tocá los <b>tres puntitos ⋮</b> de arriba a la derecha.</li><li>Elegí <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.</li><li>Confirmá y abrila desde el ícono nuevo.</li></ol>
+      </details>
+      <details class="instr">
+        <summary>🍎 iPhone (Safari)</summary>
+        <ol><li>Tocá el botón <b>Compartir</b> (el cuadrado con la flecha ↑).</li><li>Deslizá y elegí <b>«Agregar a inicio»</b>.</li><li>Tocá <b>Agregar</b> y abrila desde el ícono nuevo.</li></ol>
+      </details>
+      <p class="muted" style="margin:10px 0 0"><small>Si al escanear un QR se abre el navegador en vez de la app, no pasa nada: te mostramos el código para que lo escribas en la app.</small></p>
+    </div>
+    <div style="margin-top:16px"><button class="btn" data-a="irRegistro">Armar el equipo 🐾</button>${verRanking()}</div>
     <div class="pie"><a href="organizadora.html">Soy organizadora</a></div>`;
+  }
+
+  function vistaQrHuerfano() {
+    return `
+    <div class="hero"><div class="big">📷</div><h1>¡Escaneaste un QR!</h1></div>
+    <div class="card stack">
+      <p>Esta ventana todavía no tiene un equipo en juego. <b>Abrí la app de tu equipo</b> (la que ya empezaron) y escribí este código en «Probar código»:</p>
+      <div class="cuenta" style="font-size:2.4rem;color:var(--brand);letter-spacing:.06em">${esc(ui.qrHuerfano)}</div>
+      <button class="btn ghost" data-a="cerrarHuerfano">Empezar un equipo en esta ventana</button>
+    </div>`;
   }
 
   function vistaRegistro() {
@@ -199,13 +285,13 @@
       <label class="campo" for="inNuevo">3 · ¿Quiénes son? Agreguen una por una</label>
       <input id="inNuevo" type="text" maxlength="24" autocomplete="off" data-in="nuevo" data-enter="agregar"
              placeholder="Nombre" value="${esc(d.nuevo)}">
-      <div class="seg" style="margin:10px 0" role="group" aria-label="Grande o chiquita">
-        <button data-a="rol" data-v="chiquita" aria-pressed="${d.rol === "chiquita"}">Chiquita</button>
-        <button data-a="rol" data-v="grande" aria-pressed="${d.rol === "grande"}">Grande</button>
+      <div class="seg" style="margin:10px 0" role="group" aria-label="Escuela o federada">
+        <button data-a="rol" data-v="escuela" aria-pressed="${d.rol === "escuela"}">Escuela</button>
+        <button data-a="rol" data-v="federada" aria-pressed="${d.rol === "federada"}">Federada</button>
       </div>
       <button class="btn ghost" data-a="agregar">+ Agregar</button>
       <ul class="miembros" id="lista">${listaMiembros()}</ul>
-      <p class="muted" style="margin:6px 0 0"><small>Entre las grandes, toquen 📱 en la que lleva el celular todo el juego.</small></p>
+      <p class="muted" style="margin:6px 0 0"><small>Toquen 📱 en quien lleva el celular todo el juego (una sola).</small></p>
       <p class="aviso-error" id="regError">${esc(d.error)}</p>
     </div>
     <div style="margin-top:16px"><button class="btn team" data-a="listo">Listo, ¡vamos! →</button></div>`;
@@ -216,8 +302,8 @@
     return m.map((x, i) => `
       <li>
         <span class="n">${esc(x.n)}</span>
-        <span class="rol">${x.g ? "grande" : "chiquita"}</span>
-        ${x.g ? `<button class="enc" data-a="enc" data-i="${i}" aria-pressed="${!!x.enc}" aria-label="Lleva el celular">📱</button>` : ""}
+        <span class="rol">${x.cat === "federada" ? "federada" : "escuela"}</span>
+        <button class="enc" data-a="enc" data-i="${i}" aria-pressed="${!!x.enc}" aria-label="Lleva el celular">📱</button>
         <button data-a="quitar" data-i="${i}" aria-label="Quitar a ${esc(x.n)}">✕</button>
       </li>`).join("");
   }
@@ -232,7 +318,7 @@
       <h2>Antes de empezar</h2>
       <ul class="reglas">
         <li><span class="em">👭</span><span><b>Siempre todas juntas.</b> Nadie se separa del equipo en todo el juego.</span></li>
-        <li><span class="em">📱</span><span><b>${enc ? esc(enc.n) : "Una grande"}</b> lleva el celular y toca las respuestas, pero deciden entre todas.</span></li>
+        <li><span class="em">📱</span><span><b>${enc ? esc(enc.n) : "Una de ustedes"}</b> lleva el celular y toca las respuestas, pero deciden entre todas.</span></li>
         <li><span class="em">✌️</span><span>Cada consigna tiene <b>2 intentos</b>: ${J.puntos.primerIntento} puntos si sale al primero, ${J.puntos.segundoIntento} si sale al segundo.</span></li>
         <li><span class="em">🔍</span><span>Cuando respondan, la app les dice <b>dónde buscar el QR de su color</b>. Escanéenlo con la cámara del celu.</span></li>
         <li><span class="em">⏱️</span><span>El reloj corre desde que toquen «¡Empezar!». Si llegan rápido, suman <b>puntos extra</b>.</span></li>
@@ -251,8 +337,18 @@
       <div class="reloj" id="reloj">${fmt(Date.now() - S.inicio)}</div>
     </header>
     <div class="pasos" aria-hidden="true">${pasos}</div>
-    <div class="puntos"><span>Puntos</span><b>⭐ ${sumaPuntos()}</b></div>`;
+    <div class="puntos" id="puntosRow">${filaPuntos()}</div>`;
   }
+
+  const verRanking = () => (NUBE.activa && J.mostrarRanking !== false)
+    ? `<a class="btn ghost" href="ranking.html" target="_blank" rel="noopener" style="margin-top:12px">🏆 Ver el ranking</a>` : "";
+
+  function filaPuntos() {
+    const pend = NUBE.activa ? fotosEn(["sin_enviar", "pendiente"]) : 0;
+    const nube = !NUBE.activa ? "" : ui.nube === "error" ? "📴 sin conexión, se manda solo" : ui.nube === "ok" ? "☁️" : "";
+    return `<span>Puntos${pend ? ` · ⏳ ${pend} foto${pend > 1 ? "s" : ""} en revisión` : ""}</span><span><small>${nube}</small> <b>⭐ ${sumaPuntos()}</b></span>`;
+  }
+  function pintarPuntos() { const el = document.getElementById("puntosRow"); if (el) el.innerHTML = filaPuntos(); }
 
   function respuestaCorrecta(e) {
     if (e.tipo === "opcion") return e.opciones[e.correcta];
@@ -268,6 +364,7 @@
     else if (res) cuerpo = vistaResultado(e, res);
     else cuerpo = vistaConsigna(e);
     return cabecera() + cuerpo + `
+      <div style="margin-top:14px">${verRanking()}</div>
       <div class="pie"><button class="link" data-a="reiniciar">${ui.confirmReset ? "¿Seguro? Se borra todo. Tocá de nuevo" : "Empezar de nuevo (borra todo)"}</button></div>`;
   }
 
@@ -329,7 +426,7 @@
     <div class="card team-edge resultado">
       <div class="big">${emoji}</div>
       <h2>${titulo}</h2>
-      <div class="pts">+${r.p} puntos</div>
+      <div class="pts">${r.foto && NUBE.activa ? `⏳ +${r.p} cuando la profe apruebe la foto` : `+${r.p} puntos`}</div>
       ${extra}
       <button class="btn team" data-a="seguir">Ver dónde está el QR →</button>
     </div>`;
@@ -361,7 +458,9 @@
     const bonus = Math.round(b.max * Math.max(0, 1 - (ms / 60000) / b.minutosParaCero));
     const primero = S.resultados.filter(r => r && r.ok && r.i === 1 && !r.salto).length;
     const segundo = S.resultados.filter(r => r && r.ok && r.i === 2).length;
-    return { base, ms, bonus, total: base + bonus, primero, segundo };
+    const fotosPend = NUBE.activa ? fotosEn(["sin_enviar", "pendiente"]) : 0;
+    const fotosRech = NUBE.activa ? fotosEn(["rechazada"]) : 0;
+    return { base, ms, bonus, total: base + bonus, primero, segundo, fotosPend, fotosRech };
   }
 
   function vistaFin() {
@@ -378,12 +477,16 @@
       <div class="total">${f.total}</div>
       <table class="desglose">
         <tr><td>Consignas (${f.primero} a la primera, ${f.segundo} a la segunda)</td><td>${f.base}</td></tr>
+        ${f.fotosPend ? `<tr><td class="muted">⏳ ${f.fotosPend} foto${f.fotosPend > 1 ? "s" : ""} esperando a la profe (+${f.fotosPend * J.puntos.foto})</td><td class="muted">…</td></tr>` : ""}
+        ${f.fotosRech ? `<tr><td class="muted">${f.fotosRech} foto${f.fotosRech > 1 ? "s" : ""} no aprobada${f.fotosRech > 1 ? "s" : ""}</td><td>0</td></tr>` : ""}
         <tr><td>Bonus por tiempo (${fmt(f.ms)})</td><td>+${f.bonus}</td></tr>
         <tr class="t"><td><b>Total</b></td><td>${f.total}</td></tr>
       </table>
+      ${f.fotosPend ? `<p class="muted" style="text-align:center;margin:12px 0 0"><small>Esta pantalla se actualiza sola cuando la profe revisa las fotos.</small></p>` : ""}
       <p style="text-align:center;margin:16px 0 0;font-weight:800">${esc(J.mensajeFinal)}</p>
     </div>
     ${fotos.length ? `<div class="card" style="margin-top:14px"><h2>📸 Fotos del equipo</h2><div class="galeria">${fotos.map(x => `<img src="${ui.fotos[x.i]}" alt="Foto del equipo">`).join("")}</div></div>` : ""}
+    <div style="margin-top:14px">${verRanking()}</div>
     <div class="pie"><button class="link" data-a="reiniciar">${ui.confirmReset ? "¿Seguro? Se borra todo. Tocá de nuevo" : "Empezar de nuevo (borra todo)"}</button></div>`;
   }
 
@@ -400,6 +503,12 @@
   /* ---------------- eventos ---------------- */
   const acciones = {
     irRegistro() { S.paso = "registro"; guardar(); render(); },
+    cerrarHuerfano() { ui.qrHuerfano = null; render(); },
+    async instalar() {
+      const ev = ui.instalar; if (!ev) return;
+      ev.prompt(); try { await ev.userChoice; } catch (e) {}
+      ui.instalar = null; render();
+    },
 
     animal(b) {
       const d = ui.draft, prev = d.equipoId ? J.equipo(d.equipoId) : null;
@@ -418,7 +527,7 @@
     agregar() {
       const d = ui.draft, n = d.nuevo.trim();
       if (!n) return;
-      d.miembros.push({ n, g: d.rol === "grande", enc: false });
+      d.miembros.push({ n, cat: d.rol, enc: false });
       d.nuevo = ""; d.error = "";
       const inp = document.getElementById("inNuevo"); if (inp) { inp.value = ""; inp.focus(); }
       document.getElementById("lista").innerHTML = listaMiembros();
@@ -435,14 +544,13 @@
       const fallo = !d.equipoId ? "Elijan el animal que les tocó 🐾"
         : !d.nombre.trim() ? "Falta el nombre del equipo"
         : !d.miembros.length ? "Agreguen al menos una integrante"
-        : !d.miembros.some(x => x.g) ? "Tiene que haber al menos una grande que lleve el celular"
-        : !d.miembros.some(x => x.enc) ? "Toquen 📱 en la grande que lleva el celular" : "";
+        : !d.miembros.some(x => x.enc) ? "Toquen 📱 en quien lleva el celular" : "";
       if (fallo) { d.error = fallo; err.textContent = fallo; return; }
       S.equipoId = d.equipoId; S.nombre = d.nombre.trim();
-      S.integrantes = d.miembros.map(x => ({ n: x.n, g: x.g, enc: !!x.enc }));
+      S.integrantes = d.miembros.map(x => ({ n: x.n, cat: x.cat, enc: !!x.enc }));
       S.paso = "reglas"; guardar(); render(); window.scrollTo(0, 0);
     },
-    empezar() { S.paso = "juego"; S.inicio = Date.now(); S.etapa = 0; S.fase = "reto"; S.intentos = 0; S.descartadas = []; S.resultados = []; guardar(); render(); window.scrollTo(0, 0); },
+    empezar() { S.paso = "juego"; S.partidaId = uuid(); S.fotoEstado = {}; S.inicio = Date.now(); S.etapa = 0; S.fase = "reto"; S.intentos = 0; S.descartadas = []; S.resultados = []; guardar(); render(); window.scrollTo(0, 0); sync(); },
 
     opcion(b) {
       if (S.resultados[S.etapa]) return;
@@ -461,8 +569,8 @@
     retoSi() { responder(true); },
     retoNo() { responder(false); },
     foto() { const i = document.getElementById("fotoInput"); if (i) { i.value = ""; i.click(); } },
-    fotoOk() { cerrarEtapa(J.puntos.foto, 1, true); render(); },
-    fotoSaltar() { cerrarEtapa(0, 1, false, { salto: true }); render(); },
+    fotoOk() { cerrarEtapa(J.puntos.foto, 1, true, { foto: true }); S.fotoEstado[S.etapa] = NUBE.activa ? "sin_enviar" : "local"; guardar(); render(); sync(); },
+    fotoSaltar() { cerrarEtapa(0, 1, false, { salto: true }); render(); sync(); },
     seguir() { S.fase = "pista"; guardar(); render(); window.scrollTo(0, 0); },
     leer() {
       const e = etapaActual();
@@ -497,8 +605,14 @@
     } catch (e) { aviso("No pude leer esa foto. Probá de nuevo 📷", "error"); }
   });
 
+  window.addEventListener("beforeinstallprompt", ev => { ev.preventDefault(); ui.instalar = ev; if (S.paso === "inicio") render(); });
+  window.addEventListener("appinstalled", () => { ui.instalar = null; });
+
   /* Si el QR se abrió en otra pestaña, ésta se actualiza sola */
   window.addEventListener("storage", ev => { if (ev.key === KEY) { S = cargar(); render(); } });
+
+  window.addEventListener("online", sync);
+  setInterval(() => { if (NUBE.activa && (S.paso === "juego" || S.paso === "fin")) sync(); }, 12000);
 
   setInterval(() => {
     const r = document.getElementById("reloj");
@@ -521,5 +635,5 @@
   }
 
   /* para pruebas */
-  window.__juego = { get S() { return S; }, procesarQR };
+  window.__juego = { get S() { return S; }, procesarQR, sync };
 })();

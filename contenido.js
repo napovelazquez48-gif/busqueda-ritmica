@@ -82,7 +82,19 @@ window.JUEGO = {
       texto: "Una de ustedes hace un elemento de gimnasia SIN hablar y las demás tienen que adivinar cuál es. ¡Después, todas lo repiten juntas!" }
   ],
 
-  mensajeFinal: "¡Corran a mostrarle este resultado a la profe!"
+  mensajeFinal: "¡Corran a mostrarle este resultado a la profe!",
+
+  /* Supabase (opcional): fotos que las profes aprueban + ranking en vivo.
+     Si se deja vacío, el juego funciona igual pero sin revisión ni ranking.
+     Pegar acá la Project URL y la anon key (la "publishable"). NUNCA la service_role. */
+  supabase: { url: "https://owvnthoyzoharnaznjlq.supabase.co", anonKey: "sb_publishable_xqgPQSQ7KkWRxt74CkIP6w_Z0TIdE20" },
+
+  /* Con Supabase activo, muestra a todas el botón "Ver el ranking" (ranking.html). false = lo ocultan. */
+  mostrarRanking: true,
+
+  /* PIN para entrar a la página de organizadoras (organizadora.html). CAMBIARLO por uno propio.
+     Es una barrera simple para que las chicas no entren; no es seguridad fuerte. */
+  pinOrganizadora: "7391"
 };
 
 /* ----- ayudas (no tocar) ----- */

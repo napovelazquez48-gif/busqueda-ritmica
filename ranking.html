@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ranking · Búsqueda del tesoro</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { --ink:#2b1d3a; --muted:#6e6180; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif; color:var(--ink); background:#fbf6ff; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 14px 40px; }
+  h1 { text-align:center; margin: 0 0 4px; font-size: 2rem; } .sub { text-align:center; color:var(--muted); margin:0 0 18px; }
+  .fila { display:flex; align-items:center; gap:14px; background:#fff; border-radius:18px; padding:14px 16px; margin-bottom:10px; border-left: 14px solid var(--c); box-shadow:0 2px 0 #e8dcf5; }
+  .pos { font-size: 1.8rem; font-weight: 900; width: 2ch; text-align:center; }
+  .nom { flex:1; font-weight: 900; font-size: 1.3rem; min-width:0; overflow-wrap:anywhere; } .nom small { display:block; color:var(--muted); font-weight:700; font-size:.85rem; }
+  .pts { font-size: 2rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .vacio { text-align:center; color:var(--muted); padding: 30px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🏆 Ranking</h1>
+  <p class="sub" id="sub">Se actualiza solo</p>
+  <div id="lista"></div>
+</main>
+<script src="contenido.js"></script>
+<script src="nube.js"></script>
+<script>
+(() => {
+  const J = window.JUEGO, N = window.NUBE, $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const colorDe = id => { const e = J.equipos.find(x => x.id === id); return e ? e.color : "#999"; };
+  const medalla = i => ["🥇", "🥈", "🥉"][i] || (i + 1);
+  if (!N.activa) { $("lista").innerHTML = '<p class="vacio">El ranking necesita conectar Supabase (ver LEEME).</p>'; return; }
+  async function cargar() {
+    try {
+      const r = await N.ranking();
+      $("lista").innerHTML = r.length ? r.map((x, i) => `<div class="fila" style="--c:${esc(colorDe(x.color))}">
+        <div class="pos">${medalla(i)}</div>
+        <div class="nom">${esc(x.nombre)}<small>${x.fin ? "🏁 terminó" : "etapa " + (x.etapa + 1) + " de " + J.etapas.length}${x.fotos_pend ? " · ⏳ " + x.fotos_pend + " foto en revisión" : ""}</small></div>
+        <div class="pts">${x.total}</div></div>`).join("") : '<p class="vacio">Todavía no hay equipos jugando…</p>';
+      $("sub").textContent = "Se actualiza solo · " + new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    } catch (e) { $("sub").textContent = "Sin conexión, reintentando…"; }
+  }
+  cargar(); setInterval(cargar, 8000);
+})();
+</script>
+</body>
+</html>

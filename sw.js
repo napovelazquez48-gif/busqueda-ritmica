@@ -1,7 +1,7 @@
 /* Service worker: primero red, y si no hay señal usa lo guardado (así el juego sigue andando sin wifi). */
-const V = "busqueda-v1";
+const V = "busqueda-v2";
 const ARCHIVOS = ["./", "index.html", "styles.css", "app.js", "contenido.js", "manifest.webmanifest", "icon.svg",
-                  "organizadora.html", "organizadora.js", "qrcode.js"];
+                  "organizadora.html", "organizadora.js", "qrcode.js", "nube.js", "profes.js", "ranking.html"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));

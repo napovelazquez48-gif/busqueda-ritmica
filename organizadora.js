@@ -4,6 +4,18 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = id => document.getElementById(id);
 
+  /* ---- PIN de entrada (barrera simple para que las chicas no entren) ---- */
+  const abrir = () => { $("gate").hidden = true; $("contenido").hidden = false; };
+  let ok = false; try { ok = sessionStorage.getItem("org-ok") === "1"; } catch (e) {}
+  if (ok) abrir();
+  $("gateForm").addEventListener("submit", ev => {
+    ev.preventDefault();
+    if ($("pin").value.trim() === String(J.pinOrganizadora)) {
+      try { sessionStorage.setItem("org-ok", "1"); } catch (e) {}
+      abrir();
+    } else { $("pinError").textContent = "PIN incorrecto"; $("pin").value = ""; }
+  });
+
   const base = $("base");
   base.value = new URL("index.html", location.href).href;
 
