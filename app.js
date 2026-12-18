@@ -254,20 +254,6 @@
       </ul>
       <p class="muted" style="margin:0"><small>👭 Todo el equipo se mueve junto. <b>Un solo celular por equipo.</b></small></p>
     </div>
-    <div class="card" style="margin-top:14px">
-      <h2>📲 Tené la app en tu celu</h2>
-      <p class="muted" style="margin:0 0 10px"><small>Solo la persona que lleva el celular del equipo. Es opcional, pero queda como una app más.</small></p>
-      ${ui.instalar ? `<button class="btn team" data-a="instalar" style="margin-bottom:10px">⬇️ Instalar la app</button>` : ""}
-      <details class="instr">
-        <summary>🤖 Android (Chrome)</summary>
-        <ol><li>Tocá los <b>tres puntitos ⋮</b> de arriba a la derecha.</li><li>Elegí <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.</li><li>Confirmá y abrila desde el ícono nuevo.</li></ol>
-      </details>
-      <details class="instr">
-        <summary>🍎 iPhone (Safari)</summary>
-        <ol><li>Tocá el botón <b>Compartir</b> (el cuadrado con la flecha ↑).</li><li>Deslizá y elegí <b>«Agregar a inicio»</b>.</li><li>Tocá <b>Agregar</b> y abrila desde el ícono nuevo.</li></ol>
-      </details>
-      <p class="muted" style="margin:10px 0 0"><small>Si al escanear un QR se abre el navegador en vez de la app, no pasa nada: te mostramos el código para que lo escribas en la app.</small></p>
-    </div>
     <div style="margin-top:16px"><button class="btn" data-a="irRegistro">Armar el equipo 🐾</button>${verRanking()}</div>
     <div class="pie"><a href="organizadora.html">Soy organizadora</a></div>`;
   }
@@ -360,7 +346,7 @@
   }
 
   const verRanking = () => (NUBE.activa && J.mostrarRanking !== false)
-    ? `<a class="btn ghost" href="ranking.html" target="_blank" rel="noopener" style="margin-top:12px">🏆 Ver el ranking</a>` : "";
+    ? `<a class="btn ghost" href="ranking.html" style="margin-top:12px">🏆 Ver el ranking</a>` : "";
 
   function filaPuntos() {
     const pend = NUBE.activa ? fotosEn(["sin_enviar", "pendiente"]) : 0;
@@ -531,12 +517,6 @@
   const acciones = {
     irRegistro() { S.paso = "registro"; guardar(); render(); },
     cerrarHuerfano() { ui.qrHuerfano = null; render(); },
-    async instalar() {
-      const ev = ui.instalar; if (!ev) return;
-      ev.prompt(); try { await ev.userChoice; } catch (e) {}
-      ui.instalar = null; render();
-    },
-
     animal(b) {
       const d = ui.draft, prev = d.equipoId ? J.equipo(d.equipoId) : null;
       d.equipoId = b.dataset.id;
@@ -644,8 +624,6 @@
     } catch (e) { aviso("No pude leer esa foto. Probá de nuevo 📷", "error"); }
   });
 
-  window.addEventListener("beforeinstallprompt", ev => { ev.preventDefault(); ui.instalar = ev; if (S.paso === "inicio") render(); });
-  window.addEventListener("appinstalled", () => { ui.instalar = null; });
 
   /* Si el QR se abrió en otra pestaña, ésta se actualiza sola */
   window.addEventListener("storage", ev => { if (ev.key === KEY) { S = cargar(); render(); } });

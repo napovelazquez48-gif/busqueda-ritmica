@@ -68,7 +68,9 @@
       h = `<div class="card tabla"><table><tr><th>#</th><th>Equipo</th><th class="n">Etapa</th><th class="n">Puntos</th></tr>` +
         (rank.length ? rank.map((r, i) => `<tr><td>${i + 1}</td><td><span class="dot" style="background:${esc(colorDe(r.color))}"></span> ${esc(r.nombre)}${r.fotos_pend ? ` <small class="muted">⏳${r.fotos_pend}</small>` : ""}</td>
           <td class="n">${r.fin ? "🏁" : J.etapaNum(r.color, r.etapa) + "/" + J.lugares.length}</td><td class="n"><b>${r.total}</b></td></tr>`).join("") : `<tr><td colspan="4" class="muted">Todavía no hay equipos jugando.</td></tr>`) +
-        `</table><p class="muted" style="margin:8px 0 0"><small>El bonus por tiempo se suma cuando el equipo termina.</small></p></div>`;
+        `</table><p class="muted" style="margin:8px 0 0"><small>El bonus por tiempo se suma cuando el equipo termina.</small></p></div>
+        <p class="muted" style="margin:14px 0 6px"><small>Para empezar de cero (por ejemplo después de las pruebas). Borra los equipos del ranking <b>y sus fotos</b>.</small></p>
+        <button class="ghost" id="borrarRank">${confirmarBorrar ? "¿Seguro? Se borra el ranking y las fotos. Tocá de nuevo" : "🗑️ Borrar ranking"}</button>`;
     } else {
       const lista = tab === "pendiente" ? pend.slice().reverse() : fotos.filter(f => f.estado !== "pendiente");
       h = lista.length ? lista.map(tarjetaFoto).join("")
@@ -82,6 +84,7 @@
       try { img.src = await urlDe(f); } catch (e) { img.alt = "No se pudo cargar la foto"; }
     });
     $("borrar").textContent = confirmarBorrar ? "¿Seguro? Se borra TODO. Tocá de nuevo" : "🗑️ Borrar todo";
+    const br = $("borrarRank"); if (br) br.textContent = confirmarBorrar ? "¿Seguro? Se borra el ranking y las fotos. Tocá de nuevo" : "🗑️ Borrar ranking";
   }
 
   async function revisar(id, estado, mult) {
@@ -107,13 +110,15 @@
     const a = ev.target.closest("[data-a]"); if (a) revisar(a.dataset.id, a.dataset.a, +a.dataset.m || 1);
   });
   $("salir").addEventListener("click", salir);
-  $("borrar").addEventListener("click", async () => {
+  const borrarClick = async () => {
     if (!confirmarBorrar) { confirmarBorrar = true; pintar(); setTimeout(() => { confirmarBorrar = false; pintar(); }, 5000); return; }
     confirmarBorrar = false; ocupado = true;
-    try { const n = await N.staff.borrarTodo(await token()); alert("Listo: se borraron " + n + " fotos y todos los equipos."); }
+    try { const n = await N.staff.borrarTodo(await token()); alert("Listo: se borraron " + n + " fotos y todos los equipos. El ranking quedó vacío."); }
     catch (e) { alert("No se pudo borrar: " + e.message); }
     ocupado = false; cargar();
-  });
+  };
+  $("borrar").addEventListener("click", borrarClick);
+  document.addEventListener("click", ev => { if (ev.target.closest("#borrarRank")) borrarClick(); });
 
   if (ses) iniciar();
 })();

@@ -21,6 +21,7 @@
 </head>
 <body>
 <main>
+  <p style="margin:0 0 6px"><a href="index.html" id="volver" class="muted">← Volver</a></p>
   <h1><img src="icon-192.png" alt="Ciudad Rítmica" style="height:1.4em;vertical-align:-.35em;border-radius:22%;margin-right:8px">Ranking 🏆</h1>
   <p class="sub" id="sub">Se actualiza solo</p>
   <div id="lista"></div>
@@ -47,5 +48,6 @@
   cargar(); setInterval(cargar, 8000);
 })();
 </script>
+<script>document.getElementById("volver").addEventListener("click",function(e){ try { if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { e.preventDefault(); history.back(); } } catch (x) {} });</script>
 </body>
 </html>
