@@ -221,7 +221,7 @@
     if (ui.qrHuerfano) return vistaQrHuerfano();
     return `
     <div class="hero">
-      <div class="big">🎀🔍</div>
+      <div class="logo-badge"><img src="logo.png" alt="Ciudad Rítmica"></div>
       <h1>¡Bienvenidas!</h1>
       <p style="font-weight:800;margin:0">${esc(J.titulo)}</p>
       <p class="muted">${esc(J.subtitulo)}</p>
@@ -468,8 +468,8 @@
     const fotos = J.etapas.map((e, i) => ({ e, i })).filter(x => x.e.tipo === "foto" && ui.fotos[x.i] && S.resultados[x.i] && S.resultados[x.i].ok);
     return `
     <div class="hero" style="padding-top:22px">
-      <div class="big">🎉</div>
-      <h1>¡Llegaron!</h1>
+      <div class="logo-badge chico"><img src="logo.png" alt="Ciudad Rítmica"></div>
+      <h1>¡Llegaron! 🎉</h1>
       <p><b>${eq.animal} ${esc(S.nombre)}</b></p>
     </div>
     <div class="card team-edge">
@@ -494,7 +494,7 @@
   function render() {
     const root = document.documentElement.style;
     const eq = S.equipoId ? J.equipo(S.equipoId) : (S.paso === "registro" && ui.draft.equipoId ? J.equipo(ui.draft.equipoId) : null);
-    root.setProperty("--team", eq ? eq.color : "#7b2cbf");
+    root.setProperty("--team", eq ? eq.color : "#1b245d");
     root.setProperty("--team-ink", eq ? eq.ink : "#ffffff");
     const vistas = { inicio: vistaInicio, registro: vistaRegistro, reglas: vistaReglas, juego: vistaJuego, fin: vistaFin };
     $app.innerHTML = (vistas[S.paso] || vistaInicio)();

@@ -1,13 +1,14 @@
 :root {
-  --bg: #fbf6ff;
-  --ink: #2b1d3a;
-  --muted: #6e6180;
+  --bg: #f1f7fd;
+  --ink: #141b4d;
+  --muted: #56618c;
   --card: #ffffff;
-  --line: #e8dcf5;
-  --brand: #7b2cbf;
-  --team: #7b2cbf;
+  --line: #d3e5f5;
+  --brand: #1b245d;
+  --team: #1b245d;
   --team-ink: #ffffff;
   --ok: #1f9d55;
+  --celeste: #54ace4;
   --bad: #d62839;
   --radius: 20px;
 }
@@ -63,7 +64,7 @@ small, .muted { color: var(--muted); }
 .hero .big { font-size: 4.2rem; line-height: 1; }
 .chip {
   display: inline-block; padding: 4px 12px; margin-bottom: 10px;
-  background: #f0e6fb; color: var(--brand);
+  background: #e0effb; color: var(--brand);
   border-radius: 99px; font-weight: 800; font-size: .85rem;
 }
 .chip.ejemplo { background: #fff1c2; color: #8a5a00; margin-left: 6px; }
@@ -111,7 +112,7 @@ input[type="text"]:focus { outline: 3px solid color-mix(in srgb, var(--brand) 35
 .seg button { flex: 1; border: 0; background: #fff; font: inherit; font-weight: 800; padding: 12px 6px; color: var(--muted); cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--brand); color: #fff; }
 .miembros { list-style: none; padding: 0; margin: 12px 0 0; }
-.miembros li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; background: #f8f1ff; border-radius: 14px; }
+.miembros li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; background: #eaf4fc; border-radius: 14px; }
 .miembros .n { flex: 1; font-weight: 800; min-width: 0; overflow-wrap: anywhere; }
 .miembros .rol { font-size: .8rem; font-weight: 800; color: var(--muted); }
 .miembros button { border: 0; background: #fff; border-radius: 10px; min-width: 44px; min-height: 44px; font: inherit; font-weight: 800; cursor: pointer; }
@@ -142,14 +143,14 @@ input[type="text"]:focus { outline: 3px solid color-mix(in srgb, var(--brand) 35
 .intentos i.uso { background: var(--bad); }
 .resultado { text-align: center; padding: 8px 0 4px; }
 .resultado .big { font-size: 3.4rem; line-height: 1; }
-.resultado .pts { display: inline-block; margin: 6px 0 12px; background: #f0e6fb; color: var(--brand); font-weight: 900; padding: 4px 14px; border-radius: 99px; }
+.resultado .pts { display: inline-block; margin: 6px 0 12px; background: #e0effb; color: var(--brand); font-weight: 900; padding: 4px 14px; border-radius: 99px; }
 .mal-msg { background: #ffe9ec; color: #8f1020; border-radius: 14px; padding: 12px 14px; font-weight: 800; margin-bottom: 12px; }
 .cuenta { text-align: center; font-size: 6rem; font-weight: 900; line-height: 1; margin: 10px 0 18px; color: var(--team); font-variant-numeric: tabular-nums; }
 .cuenta.ya { color: var(--ok); }
 .foto-prev { width: 100%; border-radius: 16px; display: block; margin-bottom: 12px; }
 
 /* ---------- Pista / QR ---------- */
-.pista { background: linear-gradient(180deg, #fff, #fbf3ff); }
+.pista { background: linear-gradient(180deg, #fff, #eef6fd); }
 .pista .lugar { font-size: 1.25rem; font-weight: 800; margin-bottom: 12px; }
 .qr-aviso { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--team); color: var(--team-ink); font-weight: 800; margin-bottom: 14px; }
 .qr-aviso .em { font-size: 2rem; line-height: 1; }
@@ -182,7 +183,17 @@ input[type="text"]:focus { outline: 3px solid color-mix(in srgb, var(--brand) 35
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ---------- Instructivo de instalación ---------- */
-details.instr { background: #f8f1ff; border-radius: 14px; margin-bottom: 8px; padding: 0 14px; }
+details.instr { background: #eaf4fc; border-radius: 14px; margin-bottom: 8px; padding: 0 14px; }
 details.instr summary { font-weight: 800; padding: 12px 0; cursor: pointer; }
 details.instr ol { margin: 0; padding: 0 0 12px 20px; }
 details.instr li { margin-bottom: 4px; }
+
+/* ---------- Logo del club ---------- */
+.logo-badge { display: inline-block; background: linear-gradient(180deg, #1b245d, #354385); border-radius: 28px; padding: 22px 28px; margin-bottom: 14px; box-shadow: 0 6px 0 rgba(0,0,0,.14), 0 14px 26px -12px rgba(24,30,85,.5); }
+.logo-badge img { width: 170px; max-width: 52vw; display: block; }
+.logo-badge.chico { padding: 14px 20px; border-radius: 20px; margin-bottom: 8px; }
+.logo-badge.chico img { width: 110px; }
+
+/* Paleta del club: azul noche + celeste + blanco */
+body { background: linear-gradient(180deg, #e3f1fc 0, var(--bg) 260px); }
+.logo-badge { border-bottom: 4px solid #54ace4; }
