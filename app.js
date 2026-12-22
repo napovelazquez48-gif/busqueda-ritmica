@@ -235,6 +235,18 @@
   }
 
   /* ---------------- vistas ---------------- */
+  function vistaCierre() {
+    const c = J.cierre || {};
+    return `
+    <div class="hero cierre">
+      <div class="logo-badge"><img src="logo.png" alt="Ciudad Rítmica"></div>
+      <h1>${esc(c.titulo)}</h1>
+      <p class="cierre-txt">${esc(c.texto)}</p>
+      <a class="btn team" href="${esc(J.instagram)}" target="_blank" rel="noopener">${esc(c.boton)}</a>
+      <p class="muted" style="margin-top:16px">¡Te esperamos! 💙</p>
+    </div>`;
+  }
+
   function vistaInicio() {
     if (ui.qrHuerfano) return vistaQrHuerfano();
     return `
@@ -527,6 +539,7 @@
     const eq = S.equipoId ? J.equipo(S.equipoId) : (S.paso === "registro" && ui.draft.equipoId ? J.equipo(ui.draft.equipoId) : null);
     root.setProperty("--team", eq ? eq.color : "#1b245d");
     root.setProperty("--team-ink", eq ? eq.ink : "#ffffff");
+    if (J.juegoTerminado) { $app.innerHTML = vistaCierre(); return; }
     const vistas = { inicio: vistaInicio, registro: vistaRegistro, reglas: vistaReglas, juego: vistaJuego, fin: vistaFin };
     $app.innerHTML = (vistas[S.paso] || vistaInicio)();
   }

@@ -1,5 +1,5 @@
 /* Service worker: primero red, y si no hay señal usa lo guardado (así el juego sigue andando sin wifi). */
-const V = "busqueda-v13";
+const V = "busqueda-v14";
 const ARCHIVOS = ["./", "index.html", "styles.css", "app.js", "contenido.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon-32.png", "logo.png",
                   "organizadora.html", "organizadora.js", "qrcode.js", "nube.js", "profes.js", "ranking.html"];
 

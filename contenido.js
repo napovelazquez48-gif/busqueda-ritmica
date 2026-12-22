@@ -167,6 +167,16 @@ window.JUEGO = {
 
 
 
+  /* Cuando el juego ya terminó: al abrir la app (o escanear un QR) se muestra solo la pantalla de cierre.
+     Para volver a jugar, poner juegoTerminado: false. */
+  juegoTerminado: true,
+  instagram: "https://www.instagram.com/ciudadritmica?cnvx=bmI3bGNiNXpuMWsw",
+  cierre: {
+    titulo: "¡Este fue el juego de fin de año de Rítmica! 🎉",
+    texto: "Gracias por escanear. Si te gustaría participar la próxima vez, seguinos en Instagram y te esperamos en el club.",
+    boton: "📷 Ir a nuestro Instagram"
+  },
+
   mensajeFinal: "¡Corran a mostrarle este resultado a la profe!",
 
   /* Supabase (opcional): fotos que las profes aprueban + ranking en vivo.
